@@ -131,6 +131,7 @@ func TestChineseHelpExplainsLifecycleWithoutChangingCommands(t *testing.T) {
 }
 
 func TestDoctorHumanOutputRestoresGlyphsColorsAndSummary(t *testing.T) {
+	t.Setenv("TUNLITE_LANG", "en")
 	home := t.TempDir()
 	t.Setenv("TUNLITE_HOME", home)
 	setTestSSH(t)
@@ -558,6 +559,7 @@ func TestMonitorRejectsNonInteractiveJSONAndDryRunUse(t *testing.T) {
 }
 
 func TestEveryPublicCommandHasSuccessfulHelp(t *testing.T) {
+	t.Setenv("TUNLITE_LANG", "en")
 	for _, command := range publicCommands {
 		var out, stderr bytes.Buffer
 		code := RunContext(context.Background(), []string{command, "--help"}, IO{Out: &out, Err: &stderr})
@@ -603,6 +605,7 @@ func TestProductDirectionDocumentsExactlyThePublicCommands(t *testing.T) {
 }
 
 func TestMistypedCommandsSuggestThePublicCommand(t *testing.T) {
+	t.Setenv("TUNLITE_LANG", "en")
 	for input, want := range map[string]string{"stauts": "status", "monitr": "monitor"} {
 		var out, stderr bytes.Buffer
 		code := RunContext(context.Background(), []string{input}, IO{Out: &out, Err: &stderr})

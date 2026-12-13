@@ -14,7 +14,13 @@ type privilegeAuthorizer interface {
 	Validate(context.Context, IO, language, privilegeRequest) error
 }
 
+func (opts options) validatePrivilege(ctx context.Context, streams IO, request privilegeRequest) error {
+	request.json = opts.JSON
+	return opts.privilegeAuthorizer.Validate(ctx, streams, opts.Language, request)
+}
+
 type privilegeRequest struct {
+	json             bool
 	connections      int
 	userToSystem     int
 	systemToUser     int
@@ -51,8 +57,13 @@ func newSudoPrivilegeAuthorizer() privilegeAuthorizer {
 }
 
 func (authorizer sudoPrivilegeAuthorizer) Validate(ctx context.Context, streams IO, lang language, request privilegeRequest) error {
+	// Interactive stderr follows the user locale. JSON error messages stay stable.
+	errorLang := lang
+	if request.json {
+		errorLang = languageEnglish
+	}
 	if !privilegePromptAvailable(streams) {
-		return &privilegeRequiredError{message: localized(lang,
+		return &privilegeRequiredError{message: localized(errorLang,
 			"Administrator authorization is required, but no interactive terminal is available. Run this command in an interactive terminal, or pre-authorize sudo and retry with --non-interactive.",
 			"此操作需要管理员授权，但当前没有可交互终端。请在交互式终端中运行，或预先完成 sudo 授权后使用 --non-interactive 重试。",
 		)}
@@ -60,7 +71,7 @@ func (authorizer sudoPrivilegeAuthorizer) Validate(ctx context.Context, streams 
 	fmt.Fprintln(streams.Err, privilegeRequestMessage(lang, request))
 	if err := authorizer.runner.Run(ctx, service.MacOSSudoProgram, []string{"-v"}, streams.In, io.Discard, streams.Err); err != nil {
 		return &privilegeRequiredError{
-			message: localized(lang,
+			message: localized(errorLang,
 				"Administrator authorization was cancelled or failed; no service scope changes were started.",
 				"管理员授权已取消或失败；尚未开始任何服务范围变更。",
 			),

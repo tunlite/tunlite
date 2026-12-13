@@ -38,7 +38,9 @@ func TestRealNativeServiceLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	connection := "it-native-v3"
+	// Keep launchd jobs, log files and systemd journal matches isolated
+	// across repeated runs and concurrent test processes.
+	connection := fmt.Sprintf("it-native-%d", time.Now().UnixNano())
 	executionPlan := plan.ExecutionPlan{
 		Mode:      plan.ModeDirect,
 		Exec:      nativeServiceProviderExec(t),
@@ -54,26 +56,29 @@ func TestRealNativeServiceLifecycle(t *testing.T) {
 	t.Cleanup(func() {
 		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cleanupCancel()
-		_ = adapter.Remove(cleanupCtx, artifact.Reference())
+		if err := adapter.Remove(cleanupCtx, artifact.Reference()); err != nil {
+			t.Errorf("clean up %s: %v", connection, err)
+		}
 		for _, path := range artifact.LogPaths {
-			_ = os.Truncate(path, 0)
+			if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+				t.Errorf("clean up %s: %v", path, err)
+			}
 		}
 	})
-	for _, path := range artifact.LogPaths {
-		_ = os.Truncate(path, 0)
-	}
 	if err := adapter.Materialize(ctx, artifact); err != nil {
 		t.Fatalf("materialize real %s service: %v", adapter.Name(), err)
 	}
 	if err := adapter.Start(ctx, artifact.Reference()); err != nil {
 		t.Fatalf("start real %s service: %v", adapter.Name(), err)
 	}
+	// launchd can report an xpcproxy PID before the helper starts. Wait
+	// for this run's output before recording the PID for crash recovery.
+	waitForNativeServiceLogs(t, ctx, adapter, artifact.Reference())
 	background := waitForProcessState(t, ctx, adapter, artifact.Reference(), ProcessRunning)
 	if background.AutoStart {
 		t.Fatalf("background service unexpectedly enabled autostart: %#v", background)
 	}
 	firstPID := observationPID(t, background)
-	waitForNativeServiceLogs(t, ctx, adapter, artifact.Reference())
 	if err := killNativeProvider(ctx, adapter, artifact.Reference()); err != nil {
 		t.Fatalf("kill real %s provider: %v", adapter.Name(), err)
 	}
@@ -177,8 +182,11 @@ func observationPID(t *testing.T, observation Observation) int {
 }
 
 func parseObservationPID(observation Observation) (int, error) {
-	value, ok := observation.Platform["pid"].(string)
-	if !ok || value == "" {
+	value, _ := observation.Platform["pid"].(string)
+	if value == "" {
+		value, _ = observation.Platform["mainPID"].(string)
+	}
+	if value == "" {
 		return 0, fmt.Errorf("native observation has no pid: %#v", observation.Platform)
 	}
 	pid, err := strconv.Atoi(value)
@@ -186,6 +194,17 @@ func parseObservationPID(observation Observation) (int, error) {
 		return 0, fmt.Errorf("native observation has invalid pid %q", value)
 	}
 	return pid, nil
+}
+
+func TestParseObservationPID(t *testing.T) {
+	for _, key := range []string{"pid", "mainPID"} {
+		for _, value := range []string{"42", "0", "-1", "", "invalid"} {
+			got, err := parseObservationPID(Observation{Platform: map[string]any{key: value}})
+			if value == "42" && (err != nil || got != 42) || value != "42" && err == nil {
+				t.Errorf("%s=%q: pid=%d err=%v", key, value, got, err)
+			}
+		}
+	}
 }
 
 func killNativeProvider(ctx context.Context, adapter Adapter, reference Reference) error {
@@ -196,8 +215,11 @@ func killNativeProvider(ctx context.Context, adapter Adapter, reference Referenc
 		return err
 	case *Systemd:
 		target := current.resolve(reference)
-		_, err := current.run(ctx, "kill", "--signal=KILL", target.UnitName)
-		return err
+		output, err := current.run(ctx, "kill", "--kill-whom=main", "--signal=KILL", target.UnitName)
+		if err != nil {
+			return fmt.Errorf("%w: %s", err, bytes.TrimSpace(output))
+		}
+		return nil
 	default:
 		return fmt.Errorf("unsupported native adapter %T", adapter)
 	}
@@ -205,8 +227,7 @@ func killNativeProvider(ctx context.Context, adapter Adapter, reference Referenc
 
 func waitForNativeServiceLogs(t *testing.T, ctx context.Context, adapter Adapter, reference Reference) {
 	t.Helper()
-	deadline := time.NewTimer(5 * time.Second)
-	defer deadline.Stop()
+	// Use the same bounded lifecycle deadline as the process-state polls.
 	for {
 		var stdout, stderr bytes.Buffer
 		err := adapter.Logs(ctx, reference, 50, false, Streams{Out: &stdout, Err: &stderr})
@@ -216,8 +237,6 @@ func waitForNativeServiceLogs(t *testing.T, ctx context.Context, adapter Adapter
 		}
 		select {
 		case <-ctx.Done():
-			t.Fatalf("waiting for native service logs: stdout=%q stderr=%q err=%v\n%s", stdout.String(), stderr.String(), err, nativeServiceDiagnostics(adapter, reference))
-		case <-deadline.C:
 			t.Fatalf("waiting for native service logs: stdout=%q stderr=%q err=%v\n%s", stdout.String(), stderr.String(), err, nativeServiceDiagnostics(adapter, reference))
 		case <-time.After(50 * time.Millisecond):
 		}

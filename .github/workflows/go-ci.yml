@@ -69,7 +69,13 @@ jobs:
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.7.0 ./...
 
   package:
-    name: Release package
+    name: Release package · ${{ matrix.version }}
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [v1.0.0-preview.2, v1.0.0]
+    env:
+      PACKAGE_VERSION: ${{ matrix.version }}
     # Universal 2 packaging uses Apple's lipo after cross-compiling both slices.
     runs-on: macos-latest
     timeout-minutes: 10
@@ -79,5 +85,6 @@ jobs:
         with:
           go-version: '1.26.x'
           cache: true
-      - run: scripts/package-release.sh v1.0.0-preview.1
-      - run: scripts/verify-release.sh v1.0.0-preview.1
+      - run: scripts/package-release.sh "$PACKAGE_VERSION"
+      - run: scripts/verify-release.sh "$PACKAGE_VERSION"
+      - run: scripts/test-bootstrap-release.sh "$PACKAGE_VERSION" dist

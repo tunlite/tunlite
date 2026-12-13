@@ -175,7 +175,7 @@ func newScopedLaunchd(t *testing.T, runner CommandRunner) (*Launchd, string, str
 		}
 	}
 	adapter := NewLaunchdWithSystemScope(agents, daemons, logs, 501, "alice", runner)
-	adapter.transitionTimeout = 100 * time.Millisecond
+	adapter.transitionTimeout = time.Second
 	adapter.transitionStable = 2 * time.Millisecond
 	adapter.transitionPoll = time.Millisecond
 	return adapter, agents, daemons

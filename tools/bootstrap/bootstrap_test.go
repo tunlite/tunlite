@@ -38,7 +38,7 @@ cp "$TUNLITE_TEST_RELEASE_DIR/${url##*/}" "$output"
 	fakeBinary = `#!/bin/sh
 [ "$1" = version ] || exit 64
 [ "${TUNLITE_TEST_BINARY_FAIL:-0}" != 1 ] || exit 42
-printf '%s\n' 'tunlite test version'
+printf '%s\n' "${TUNLITE_TEST_VERSION:-1.0.0-preview.1}"
 `
 )
 
@@ -182,7 +182,7 @@ func TestBootstrapInstallsBundledSkillAndPrintsActivation(t *testing.T) {
 
 func TestBootstrapLegacyArchivePrintsSameVersionURLWithoutClaimingLocalSkill(t *testing.T) {
 	f := newFixture(t)
-	out, err := f.run(t, nil, "--version", "v1.0.0-preview.12")
+	out, err := f.run(t, map[string]string{"TUNLITE_TEST_VERSION": "1.0.0-preview.12"}, "--version", "v1.0.0-preview.12")
 	if err != nil {
 		t.Fatalf("legacy install failed: %v\n%s", err, out)
 	}
@@ -555,8 +555,9 @@ func TestBootstrapFlagsOverrideEnvironmentAndAcceptPreviewNumber(t *testing.T) {
 	installDir := filepath.Join(f.root, "flag-install")
 	envInstallDir := filepath.Join(f.root, "env-install")
 	output, err := f.run(t, map[string]string{
-		"TUNLITE_INSTALL_DIR": envInstallDir,
-		"TUNLITE_VERSION":     "v1.0.0-preview.999",
+		"TUNLITE_INSTALL_DIR":  envInstallDir,
+		"TUNLITE_VERSION":      "v1.0.0-preview.999",
+		"TUNLITE_TEST_VERSION": "1.0.0-preview.12",
 	}, "--version", "v1.0.0-preview.12", "--install-dir", installDir)
 	if err != nil {
 		t.Fatalf("bootstrap failed: %v\n%s", err, output)
@@ -572,10 +573,36 @@ func TestBootstrapFlagsOverrideEnvironmentAndAcceptPreviewNumber(t *testing.T) {
 	}
 }
 
+func TestBootstrapRejectsIncompleteOrMislabeledStableRelease(t *testing.T) {
+	for _, test := range []struct {
+		bundled bool
+		message string
+	}{{false, "缺少配套 Skill"}, {true, "二进制版本不匹配"}} {
+		t.Run(test.message, func(t *testing.T) {
+			f := newFixture(t)
+			f.writeRelease(t, test.bundled)
+			installDir := filepath.Join(f.root, "bin")
+			if err := os.MkdirAll(installDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			binary := filepath.Join(installDir, "tunlite")
+			f.writeExecutable(t, binary, "previous")
+			output, err := f.run(t, nil, "--version", "v1.0.0", "--install-dir", installDir)
+			if err == nil || !strings.Contains(output, test.message) {
+				t.Fatalf("expected refusal, got %v: %s", err, output)
+			}
+			if previous, err := os.ReadFile(binary); err != nil || string(previous) != "previous" {
+				t.Fatalf("old binary lost: %q, %v", previous, err)
+			}
+		})
+	}
+}
+
 func TestBootstrapAcceptsStableV1Version(t *testing.T) {
 	f := newFixture(t)
 	installDir := filepath.Join(f.root, "stable-install")
-	output, err := f.run(t, nil, "--version", "v1.0.0", "--install-dir", installDir)
+	f.writeRelease(t, true)
+	output, err := f.run(t, map[string]string{"TUNLITE_TEST_VERSION": "1.0.0"}, "--version", "v1.0.0", "--install-dir", installDir)
 	if err != nil {
 		t.Fatalf("bootstrap failed: %v\n%s", err, output)
 	}

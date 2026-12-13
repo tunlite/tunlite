@@ -336,7 +336,7 @@ func stageUpdatedConnectionService(ctx context.Context, before, after core.Conne
 			if opts.privilegeAuthorizer == nil {
 				return fail(&privilegeRequiredError{message: "administrator authorization is required to replace the system service definition"})
 			}
-			if err := opts.privilegeAuthorizer.Validate(ctx, streams, opts.Language, privilegeRequest{connections: 1}); err != nil {
+			if err := opts.validatePrivilege(ctx, streams, privilegeRequest{connections: 1}); err != nil {
 				return fail(err)
 			}
 		}

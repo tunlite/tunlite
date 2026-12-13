@@ -197,7 +197,7 @@ type -a tunlite
 tunlite version --json
 ```
 
-必须看到 `1.0.0-preview.1`，不是源码默认的 `1.0.0-preview.1-dev`。升级时在新目录检出
+必须看到 `1.0.0-preview.1`，当前主线未注入版本的开发构建显示 `1.0.0-dev`。升级时在新目录检出
 目标 Tag，并同步更新 `-X` 注入版本；Tag 保留前缀 `v`，注入值不带 `v`。
 卸载只删除实际 `GOBIN` 或 `GOPATH/bin` 中的 `tunlite` 文件，不删除整个目录。
 

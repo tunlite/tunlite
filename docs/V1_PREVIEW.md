@@ -1,7 +1,8 @@
 # Tunlite v1 预览版指南
 
 本文说明 `v1.0.0-preview.N` 的安装、支持范围和发布验收。
-`v1.0.0-preview.1` 候选准备日期为 2026-11-06；该日期不代表已经公开发布。
+首个[公开预览版](https://github.com/tunlite/tunlite/releases/tag/v1.0.0-preview.1)于 2026-11-06 发布。
+从 0.x 切换前请阅读[升级与回退指南](UPGRADE.md)。
 公开发布事实以仓库的 Tag、GitHub Release、校验清单和 Artifact Attestation 为准。
 产品与架构决策以 [PROJECT_DIRECTION.md](PROJECT_DIRECTION.md) 和
 [ARCHITECTURE.md](ARCHITECTURE.md) 两份并列主文档为准。
