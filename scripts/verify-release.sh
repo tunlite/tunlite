@@ -84,7 +84,13 @@ esac
 
 tar -xzf "$output/$native" -C "$temporary" tunlite
 if [ "$(uname -s)" = Darwin ]; then
-  lipo "$temporary/tunlite" -verify_arch x86_64 arm64
+  # Some lipo implementations accept only one architecture per invocation.
+  for arch in x86_64 arm64; do
+    if ! lipo "$temporary/tunlite" -verify_arch "$arch"; then
+      echo "tunlite: macOS binary missing or unable to verify architecture $arch" >&2
+      exit 1
+    fi
+  done
 fi
 actual_version="$("$temporary/tunlite" version --json)"
 expected_version="{\"outcome\":\"succeeded\",\"protocolVersion\":1,\"version\":\"$plain_version\"}"
