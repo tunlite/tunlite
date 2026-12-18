@@ -130,7 +130,7 @@
           <div><span>Linux · arm64</span><code>linux_arm64</code><span>systemd user scope; system unsupported</span></div>
           <div><span>Windows</span><span>not published</span><span>repository compiles; Monitor rejects the platform before TUI; native lifecycle deferred</span></div>
         </div>
-        <p>Cross-compilation is not treated as platform validation. On 2026-08-31, Intel macOS passed the final Universal 2 build check, LaunchAgent release E2E, and an isolated LaunchDaemon USER→SYSTEM→USER→SYSTEM success path with real <code>-L</code> traffic, system <code>set</code>, restart without sudo, disable/remove, and exact cleanup. Ubuntu 24.04 PID 1 systemd Docker E2E passed. Apple Silicon hardware and non-container Linux hosts remain unverified before stable v1.0.0. See the <a class="text-link" href="https://github.com/tunlite/tunlite/blob/main/docs/INSTALL_AND_ACCEPTANCE.md">acceptance guide</a> for the exact hardware gates.</p>
+        <p>Cross-compilation is not treated as platform validation. On 2026-08-31, Intel macOS passed the final Universal 2 build check, LaunchAgent release E2E, and an isolated LaunchDaemon USER→SYSTEM→USER→SYSTEM success path with real <code>-L</code> traffic, system <code>set</code>, restart without sudo, disable/remove, and exact cleanup. Ubuntu 24.04 PID 1 systemd Docker E2E passed. The Apple M6 passed offline tests for both launchd scopes on 2026-12-18. Physical Linux testing remains pending. See the <a class="text-link" href="https://github.com/tunlite/tunlite/blob/main/docs/INSTALL_AND_ACCEPTANCE.md">acceptance guide</a> for the exact hardware gates.</p>
       </section>
     </main>
   </div>

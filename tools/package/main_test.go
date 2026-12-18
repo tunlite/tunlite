@@ -140,15 +140,35 @@ func TestVerifierValidatesSkillInEveryPlatformArchive(t *testing.T) {
 				if err := os.WriteFile(filepath.Join(dist, "SHA256SUMS"), []byte(sums.String()), 0o644); err != nil {
 					t.Fatal(err)
 				}
-				// Fixture binaries are shell scripts; only the Mach-O architecture check is replaced.
+				// Exercise single-architecture lipo even on Linux CI.
 				bin := t.TempDir()
-				if err := os.WriteFile(filepath.Join(bin, "lipo"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+				if mutation == "valid" && platform == "macos" {
+					const uname = "#!/bin/sh\ncase $1 in -s) echo Darwin;; -m) echo arm64;; *) exit 2;; esac\n"
+					if err := os.WriteFile(filepath.Join(bin, "uname"), []byte(uname), 0o755); err != nil {
+						t.Fatal(err)
+					}
+				}
+				const lipo = `#!/bin/sh
+[ "$#" -eq 3 ] && [ -f "$1" ] && [ "$2" = -verify_arch ] || exit 2
+[ "$3" != "$MISSING_ARCH" ]
+`
+				if err := os.WriteFile(filepath.Join(bin, "lipo"), []byte(lipo), 0o755); err != nil {
 					t.Fatal(err)
 				}
-				cmd := exec.Command("sh", filepath.Join(root, "scripts/verify-release.sh"), "v1.0.0-preview.1", dist)
-				cmd.Dir = root
-				cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"))
-				out, err := cmd.CombinedOutput()
+				verify := func(missingArch string) ([]byte, error) {
+					cmd := exec.Command("sh", filepath.Join(root, "scripts/verify-release.sh"), "v1.0.0-preview.1", dist)
+					cmd.Dir = root
+					cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"), "MISSING_ARCH="+missingArch)
+					return cmd.CombinedOutput()
+				}
+				out, err := verify("")
+				if mutation == "valid" && platform == "macos" {
+					for _, arch := range []string{"x86_64", "arm64"} {
+						if failure, err := verify(arch); err == nil || !strings.Contains(string(failure), "architecture "+arch) {
+							t.Fatalf("expected rejection for missing %s: %v\n%s", arch, err, failure)
+						}
+					}
+				}
 				if mutation == "valid" && err != nil {
 					t.Fatalf("valid archive rejected: %v\n%s", err, out)
 				}

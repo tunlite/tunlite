@@ -405,7 +405,7 @@ func resolveConnection(ctx context.Context, args []string, streams IO, opts opti
 		}
 		if service.NormalizeScope(record.Scope) == service.ScopeSystem && record.Mode == service.ModeStopped && before.Installed {
 			if !opts.NonInteractive {
-				if err := opts.privilegeAuthorizer.Validate(ctx, streams, opts.Language, privilegeRequest{connections: 1}); err != nil {
+				if err := opts.validatePrivilege(ctx, streams, privilegeRequest{connections: 1}); err != nil {
 					return err
 				}
 			}
@@ -445,7 +445,7 @@ func resolveConnection(ctx context.Context, args []string, streams IO, opts opti
 			}
 			renderSystemDefinitionProgress(streams, opts, name, "authorize")
 			if !opts.NonInteractive {
-				if err := opts.privilegeAuthorizer.Validate(ctx, streams, opts.Language, privilegeRequest{connections: 1}); err != nil {
+				if err := opts.validatePrivilege(ctx, streams, privilegeRequest{connections: 1}); err != nil {
 					return err
 				}
 			}

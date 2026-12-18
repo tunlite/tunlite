@@ -12,9 +12,13 @@ Tunlite v1 只使用两类版本名：
 
 ## 当前候选状态
 
-当前仓库准备的是 `v1.0.0-preview.1` 候选，不是稳定 `v1.0.0`。Preview 可以暴露需要
-验证和调整的产品边界；在至少多个公开 Preview 之间没有破坏性契约漂移，并完成本文列出的
-稳定版条件前，不创建 `v1.0.0` Tag，也不在文案中把当前能力称为稳定版。
+[`v1.0.0-preview.1`](https://github.com/tunlite/tunlite/releases/tag/v1.0.0-preview.1)
+已公开发布。当前为后续预览和稳定版做准备。在多个公开 Preview 之间确认 SSH 行为与
+机器契约没有破坏性漂移，并完成本文列出的全部稳定版条件前，不创建 `v1.0.0` Tag。
+
+`bootstrap.sh` 的默认版本保持为公开可用的预览版。验证新版本时显式传入
+`--version v1.0.0-preview.2` 或 `--version v1.0.0`，并使用对应候选包作为本地源。
+公开 Release 校验通过后，再更新主分支默认安装版本、安装文档和包管理器。
 
 ## 唯一权威
 
@@ -27,7 +31,7 @@ Tunlite v1 只使用两类版本名：
 v1.0.0-preview.1 -> tunlite version -> 1.0.0-preview.1
 ```
 
-开发构建使用 `1.0.0-preview.1-dev`，不能冒充发布产物。
+开发构建使用 `1.0.0-dev`，不能冒充发布产物。
 
 ## 发布产物
 
@@ -41,7 +45,11 @@ v1.0.0-preview.1 -> tunlite version -> 1.0.0-preview.1
 本地和 CI 使用同一入口：
 
 ```bash
-scripts/package-release.sh v1.0.0-preview.1
+version=v1.0.0
+dist="$(mktemp -d)"
+scripts/package-release.sh "$version" "$dist"
+scripts/verify-release.sh "$version" "$dist"
+scripts/test-bootstrap-release.sh "$version" "$dist"
 ```
 
 打包工具使用 `CGO_ENABLED=0`、`-trimpath`、固定归档时间和固定文件顺序，版本通过链接
@@ -53,7 +61,8 @@ scripts/package-release.sh v1.0.0-preview.1
    当前平台原生服务测试。
 2. 在支持矩阵要求的平台做真机验收。
 3. 生成本地候选包，逐个校验嵌入版本、归档内容和 `SHA256SUMS`。
-4. 更新 CHANGELOG、预览版指南和支持矩阵，只记录已经验证的事实。
+4. 更新 CHANGELOG、预览版指南和支持矩阵，只记录已经验证的事实。稳定版 Tag 工作流
+   使用 [1.0.0 发行说明](release-notes/1.0.0.md)，打 Tag 前须完成审阅。
 5. 提交发布变更并完成人工审查。
 6. 获得明确发布授权后，才允许推送 Tag、创建 GitHub Release 和生成在线构建证明。
 7. 下载公开 Release 的产物重新校验 checksum 与 Attestation，再宣布发布完成。

@@ -2349,10 +2349,21 @@ func (l *Launchd) domainTarget(scope Scope, label string) string {
 
 func parseLaunchdProperties(output []byte) map[string]string {
 	result := make(map[string]string)
+	// launchctl print indents job fields one level below the label.
+	// Nested arguments, environments and coalitions can reuse their keys.
+	// Match the first field's indentation, including unwrapped flat output.
+	fieldIndent := -1
 	for _, raw := range bytes.Split(output, []byte{'\n'}) {
 		line := strings.TrimSpace(string(raw))
 		key, value, found := strings.Cut(line, " = ")
-		if !found {
+		if !found || strings.TrimSpace(value) == "{" {
+			continue
+		}
+		indent := len(raw) - len(bytes.TrimLeft(raw, " \t"))
+		if fieldIndent == -1 {
+			fieldIndent = indent
+		}
+		if indent != fieldIndent {
 			continue
 		}
 		value = strings.TrimSpace(value)

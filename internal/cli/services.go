@@ -67,15 +67,16 @@ type serviceArtifactResult struct {
 }
 
 type serviceItemResult struct {
-	Connection  string                 `json:"connection"`
-	Outcome     string                 `json:"outcome"`
-	Changed     bool                   `json:"changed"`
-	State       *service.State         `json:"state,omitempty"`
-	Artifact    *serviceArtifactResult `json:"artifact,omitempty"`
-	Conditions  []core.Condition       `json:"conditions"`
-	Error       *serviceItemError      `json:"error,omitempty"`
-	Declaration *core.Connection       `json:"-"`
-	Detailed    bool                   `json:"-"`
+	Connection    string                 `json:"connection"`
+	Outcome       string                 `json:"outcome"`
+	Changed       bool                   `json:"changed"`
+	State         *service.State         `json:"state,omitempty"`
+	Artifact      *serviceArtifactResult `json:"artifact,omitempty"`
+	Conditions    []core.Condition       `json:"conditions"`
+	Error         *serviceItemError      `json:"error,omitempty"`
+	Declaration   *core.Connection       `json:"-"`
+	Detailed      bool                   `json:"-"`
+	stoppedSystem bool
 }
 
 type scopePreflightOperation struct {
@@ -221,7 +222,7 @@ func serviceCommand(ctx context.Context, command string, args []string, streams 
 				}
 			}
 			if requiresAdministrator && !opts.NonInteractive {
-				preflightErr = opts.privilegeAuthorizer.Validate(ctx, streams, opts.Language, request)
+				preflightErr = opts.validatePrivilege(ctx, streams, request)
 			}
 			if preflightErr == nil {
 				for _, operation := range preflights {
@@ -379,7 +380,7 @@ func preflightSystemReenable(
 		return nil
 	}
 	if !opts.NonInteractive {
-		if err := opts.privilegeAuthorizer.Validate(ctx, streams, opts.Language, privilegeRequest{
+		if err := opts.validatePrivilege(ctx, streams, privilegeRequest{
 			connections: len(artifacts), installsToSystem: len(artifacts),
 		}); err != nil {
 			return err
@@ -433,7 +434,7 @@ func preflightSystemDisable(
 		return nil
 	}
 	if !opts.NonInteractive {
-		if err := opts.privilegeAuthorizer.Validate(ctx, streams, opts.Language, privilegeRequest{connections: len(references)}); err != nil {
+		if err := opts.validatePrivilege(ctx, streams, privilegeRequest{connections: len(references)}); err != nil {
 			return err
 		}
 	}
@@ -826,7 +827,7 @@ func stopService(ctx context.Context, adapter service.Adapter, records *service.
 		return failedServiceOperation(connection.Metadata.Name, err, "execution_plan_failed")
 	}
 	if service.NormalizeScope(record.Scope) == service.ScopeSystem {
-		return failedServiceItem(connection.Metadata.Name, "system_scope_requires_enable", errors.New("system-scope connections are persistent; use disable instead of stop"), "low", nil)
+		return failedServiceItem(connection.Metadata.Name, "system_scope_requires_enable", errors.New("system scope does not support temporary runs; use enable and disable"), "low", nil)
 	}
 	before := service.Evaluate(ctx, adapter, record, &artifact)
 	if record.Mode == service.ModeStopped && before.ProcessState == service.ProcessInactive &&
@@ -1234,6 +1235,11 @@ func restartService(ctx context.Context, adapter service.Adapter, records *servi
 		return failedServiceItem(connection.Metadata.Name, "service_state_read_failed", err, "low", nil)
 	}
 	if record.Mode != service.ModeBackground && record.Mode != service.ModePersistent {
+		if service.NormalizeScope(record.Scope) == service.ScopeSystem {
+			result := failedServiceItem(connection.Metadata.Name, "connection_stopped", errors.New("system connection is stopped; use enable instead of restart"), "low", nil)
+			result.stoppedSystem = true
+			return result
+		}
 		return failedServiceItem(connection.Metadata.Name, "connection_stopped", errors.New("connection is stopped; use start or enable instead of restart"), "low", nil)
 	}
 	artifact, err := buildBoundServiceArtifact(ctx, adapter, connection, &record)
@@ -1609,7 +1615,7 @@ func renderServiceResults(streams IO, opts options, operation string, results []
 	} else {
 		for _, result := range results {
 			if result.Error != nil {
-				fmt.Fprintf(streams.Err, "%s: failed: %s\n", result.Connection, result.Error.Message)
+				renderLifecycleError(streams, opts, operation, result)
 				continue
 			}
 			if result.State != nil {
@@ -1623,6 +1629,15 @@ func renderServiceResults(streams IO, opts options, operation string, results []
 					fmt.Fprintf(streams.Out, "%s  %s  runs as: %s  autostart: %s  scope: %s\n",
 						result.Connection, style.glyph+" "+style.label,
 						statusRunsAs(row, opts.Language), statusAutostart(row, opts.Language), statusScope(row, opts.Language))
+				}
+				if !opts.DryRun && (operation == "start" || operation == "enable" || operation == "restart") {
+					if result.Outcome == "starting" {
+						fmt.Fprintf(streams.Out, localized(opts.Language,
+							"  Startup pending. Check again with tunlite status %s\n",
+							"  尚未确认启动完成，请稍后运行 tunlite status %s\n"), result.Connection)
+					} else {
+						fmt.Fprintln(streams.Out, "  "+healthSummary(row.state, opts.Language))
+					}
 				}
 			} else {
 				fmt.Fprintf(streams.Out, "%s: %s\n", result.Connection, result.Outcome)

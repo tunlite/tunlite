@@ -1,7 +1,8 @@
 # Tunlite v1 预览版指南
 
 本文说明 `v1.0.0-preview.N` 的安装、支持范围和发布验收。
-`v1.0.0-preview.1` 候选准备日期为 2026-11-06；该日期不代表已经公开发布。
+首个[公开预览版](https://github.com/tunlite/tunlite/releases/tag/v1.0.0-preview.1)于 2026-11-06 发布。
+从 0.x 切换前请阅读[升级与回退指南](UPGRADE.md)。
 公开发布事实以仓库的 Tag、GitHub Release、校验清单和 Artifact Attestation 为准。
 产品与架构决策以 [PROJECT_DIRECTION.md](PROJECT_DIRECTION.md) 和
 [ARCHITECTURE.md](ARCHITECTURE.md) 两份并列主文档为准。
@@ -15,8 +16,8 @@ Go 测试、协议、交叉编译和打包由项目维护者完成，不转嫁�
 | 平台 | 架构 | 前台与配置 CLI | 持久 Connection / Scope | 当前验证等级 |
 |---|---|---:|---:|---|
 | macOS 12+ | x64 | 支持 | launchd user/system 支持 | Intel 真机已通过 Universal 2 构建校验、LaunchAgent Release E2E，以及隔离 LaunchDaemon 双向迁移、真实流量、配置更新、无 sudo restart、disable/remove 与精确清理 |
-| macOS 12+ | arm64 | 支持 | launchd user/system 支持 | 自动测试、Universal 2 构建与交叉编译通过；Apple Silicon user/system 真机仍未验证 |
-| Linux | x64、arm64 | 支持 | systemd user 支持；system 不支持 | 自动测试、交叉编译及 Ubuntu 24.04 PID 1 systemd 容器 E2E；稳定版前补非容器发行版真机验收 |
+| macOS 12+ | arm64 | 支持 | launchd user/system 支持 | 自动测试、Universal 2 构建与交叉编译通过；[Apple M6 真机](../validation/results/v1-m6-2026-12-18.md)于 2026-12-18 通过 r2 user/system 验收 |
+| Linux | x64、arm64 | 支持 | systemd user 支持；system 不支持 | 自动测试、交叉编译及 Ubuntu 24.04 PID 1 systemd 容器 E2E；[OpenCloudOS 9.4 x64 KVM](../validation/results/v1-linux-kvm-2026-12-18.md) 通过 r2 非容器用户级验收，物理机未验证 |
 
 系统 `ssh` 必须位于 PATH，或通过 `TUNLITE_SSH` 指定绝对路径。Linux 持久模式需要
 可用的 systemd 用户会话；容器、精简发行版和没有用户会话总线的环境应使用
@@ -230,13 +231,17 @@ Tag 触发的 Release workflow 会在自身运行中执行跨平台 test/vet、r
 module/staticcheck/govulncheck、真实 OpenSSH，以及归档二进制的 macOS launchd E2E；只有
 这些 Job 全部成功后才 Attest 并允许 `publish`。Workflow 把已经生成的 `dist` 显式传给
 `scripts/test-release-e2e.sh`，E2E 解包并运行的正是随后 Attest、上传和发布的 macOS
-归档，不允许测试后再重建另一份产物。Linux Docker E2E 在推送 Preview Tag 前单独完成并
-记录，因为 GitHub macOS 打包 Runner 不提供 Docker，而 Ubuntu Runner 无法生成需要
-Apple `lipo` 的完整 Release 目录。
+归档，不允许测试后再重建另一份产物。
 
-`v1.0.0-preview.1` 的门禁是本节命令列表以及已记录的 Intel Mac 验收。Apple Silicon
-真机和非容器 Linux 真机不阻塞 Preview.1，但必须在 Release Notes 和支持矩阵中继续明确
-标为尚未验证；两项都是稳定 `v1.0.0` 前的硬门禁。
+普通 Go CI 在 GitHub 托管的 macOS Runner 上打包并校验 `v1.0.0-preview.2`，
+将完整的 `dist` 作为工作流产物保留一天。托管的 Ubuntu Runner 下载同一批归档，
+执行 `scripts/test-linux-docker-e2e.sh v1.0.0-preview.2 dist`，重新校验目录、校验和、
+归档内容和本机二进制版本，然后在 Docker 中测试 Linux x64 包。省略目录时，脚本会
+先本地打包，需要 macOS 和 Apple `lipo`。推送预览版 Tag 前须核对对应提交的验收结果，
+Tag 发布流程保持独立。
+
+`v1.0.0-preview.1` 发布时已完成 Intel Mac 验收。稳定版要求的 Apple Silicon
+用户和系统服务验收已在后续 r2 离线包上完成，Linux 已在非容器 KVM 主机完成用户级测试，物理机尚未验证。
 
 Release E2E 门禁只在 macOS 上运行：默认本地调用会构建并校验临时 Release 目录；传入第二个
 参数时则严格校验并使用已有目录。例如 workflow 使用
@@ -280,6 +285,9 @@ stderr 没有密码提示。因为产品使用绝对 `/usr/bin/sudo`，普通 PA
 因此不得把它表述成完整系统调用审计。失败清理绝不从 trap 请求密码；如果 root artifact
 无法无交互移除，脚本会保留诊断目录并打印精确人工恢复命令。
 
+运行 Linux Docker E2E 的宿主机需要 `jq` 和能构建、运行 `linux/amd64` 镜像的 Docker。
+ARM 宿主机还须启用 amd64 模拟（例如 QEMU 或 Docker Desktop 的 Rosetta 支持）。
+
 Linux Docker E2E 使用 Ubuntu 24.04、PID 1 systemd、lingering systemd user manager 和真实
 OpenSSH。它验证 `-L`、`-R`、`-D` 流量，background → persistent 不换 PID，SSH 被
 `SIGKILL` 后由 systemd 恢复，移走 CLI 后连接不断流、在 CLI 仍缺失时重启容器仍自动
@@ -293,7 +301,6 @@ CI 固定的工具链，不能用本机任意 Go 版本生成后手工上传。
 
 稳定 `v1.0.0` 前还必须在非容器 Linux 真机完成 systemd 用户服务的
 `add → start → stop → enable → status → restart → disable → remove`
-验收，并完成 Apple Silicon 的 user/system 真机验收；逐个平台解压产物并确认嵌入版本
+验收。逐个平台解压产物并确认嵌入版本
 正确，核对 `SHA256SUMS`。Intel macOS 的 user↔system 专用管理员真机成功路径已经完成，
-自动故障注入继续作为迁移失败/回滚门禁。这些未完成项不阻塞 `v1.0.0-preview.1`，但必须在 Preview Release Notes
-和支持矩阵中明确写出，不能用“预计支持”替代事实。
+自动故障注入继续作为迁移失败/回滚门禁。后续发布说明和支持矩阵应列明实际验证范围。

@@ -423,7 +423,7 @@ func preflightImportSystemReplacements(
 		return map[string]bool{}, nil
 	}
 	if !opts.NonInteractive {
-		if err := opts.privilegeAuthorizer.Validate(ctx, streams, opts.Language, privilegeRequest{connections: len(planned)}); err != nil {
+		if err := opts.validatePrivilege(ctx, streams, privilegeRequest{connections: len(planned)}); err != nil {
 			return nil, err
 		}
 	}

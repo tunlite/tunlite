@@ -15,6 +15,8 @@ The v1 preview is a single Go binary. There is no central background controller:
 each persistent connection is owned directly by systemd or launchd, so one failing
 connection does not take the others down.
 
+Moving from Node.js 0.10.3? Keep the old CLI and use the one-command migration in the [upgrade and rollback guide](https://github.com/tunlite/tunlite/blob/main/docs/UPGRADE.md) first.
+
 ## Install the preview
 
 The system `ssh` command is the only runtime prerequisite. On macOS, install the
@@ -103,34 +105,32 @@ Agent, ask that Agent to install the official [`use-tunlite` Skill package](skil
 
 ## Quick start
 
+Replace app01 with the real hostname. Tunlite uses `ssh -F none` and ignores
+SSH Config aliases. Set up keys and verify the host fingerprint with OpenSSH first.
+
 ```bash
-# Define local, remote, or SOCKS forwards with familiar OpenSSH syntax.
-tunlite add db -L 5432:localhost:5432 deploy@app01
-tunlite add preview -R 9000:localhost:3000 deploy@app01
-tunlite add socks -D 1080 deploy@app01
-
-# Run one connection attached to this terminal.
-tunlite run db
-
-# Or run it in the background for this login session.
-tunlite start db
-tunlite stop db
-
-# Keep it running across future logins and start it now.
+tunlite add db -L 15432:localhost:5432 deploy@app01
+tunlite check db
 tunlite enable db
 tunlite status db
-tunlite logs db --lines 100
+```
 
-# On macOS, explicitly move the native service to system scope.
-# This requires administrator authorization and starts it independently of login.
-tunlite enable db --scope system
+Connect your database client to `127.0.0.1:15432` to verify traffic. The check
+command tests SSH authentication. Local TCP probes only confirm a listener accepts
+connections. Test reverse forwards from the remote side.
+Use `tunlite disable db` to stop and turn off automatic startup.
 
-# Use system OpenSSH tools for key setup, then check authentication.
-tunlite check db
+| Choose one mode from stopped | Start | Stop |
+|---|---|---|
+| Current terminal | `tunlite run db` | Ctrl+C |
+| Background for this login | `tunlite start db` | `tunlite stop db` |
+| Run now and start automatically | `tunlite enable db` | `tunlite disable db` |
 
-# Resolve exceptional drift with an explicit source of truth.
-tunlite resolve db --use tunlite --dry-run
-tunlite resolve db --use system
+Use `tunlite logs db --lines 100` for diagnostics and `tunlite help` for all commands.
+
+```bash
+tunlite add preview -R 9000:localhost:3000 deploy@app01
+tunlite add socks -D 1080 deploy@app01
 ```
 
 SSH is the permanent default driver; `--driver ssh` is optional. Use `-p` for a
@@ -256,8 +256,9 @@ The current hardware evidence is intentionally narrower than the build matrix. O
 2026-08-31, Intel macOS passed the final Universal 2 build check, LaunchAgent release
 E2E, and an isolated LaunchDaemon USER→SYSTEM→USER→SYSTEM lifecycle with real `-L`
 traffic, system `set`, restart without sudo, disable/remove, and exact cleanup. Ubuntu
-24.04 PID 1 systemd Docker E2E has passed. Apple Silicon hardware and non-container
-Linux hosts remain unverified and are required before stable `v1.0.0`, not Preview.1.
+24.04 PID 1 systemd Docker E2E has passed. On 2026-12-18, the [Apple M6 offline check](validation/results/v1-m6-2026-12-18.md)
+passed both launchd scopes with real SSH traffic and cleanup. The [OpenCloudOS 9.4 x64 KVM test](validation/results/v1-linux-kvm-2026-12-18.md)
+passed user-service and traffic checks. Physical Linux validation remains pending.
 
 The Chinese [product design](docs/PROJECT_DIRECTION.md) and
 [architecture design](docs/ARCHITECTURE.md) are the two peer source documents for

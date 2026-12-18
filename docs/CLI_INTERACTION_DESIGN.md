@@ -35,7 +35,7 @@
 | 边界 | 当前产品范围 |
 | --- | --- |
 | Driver | Preview 只正式支持内置 SSH Driver；`ssh` 是默认 Driver。 |
-| macOS | 支持 launchd user/system Scope；Intel 已通过专用管理员真机成功路径，Apple Silicon 真机仍未验证。 |
+| macOS | 支持 launchd user/system Scope；Intel 已通过专用管理员真机成功路径，Apple M6 已通过 r2 用户级和管理员级验收。 |
 | Linux | 支持 systemd user Scope；不支持 Linux system Scope。 |
 | Windows | 核心可保持编译，但 Preview 不发布 Windows 产物，也不承诺后台服务。 |
 | Connection | 一份可迁移 Connection 声明；前台/后台、自动启动、Scope 和原生绑定是机器本地状态，不复制成多份 Connection。 |
@@ -605,14 +605,14 @@ Connection 上执行；不得用生产隧道承载验收自身的远程会话。
 | 平台/场景 | user Scope | system Scope | 交互重点 | 通过标准 |
 | --- | --- | --- | --- | --- |
 | Intel Mac，装过 0.x（已通过） | Release Universal 2 的 LaunchAgent 生命周期、真实 -L/-R/-D、SIGKILL 恢复 | USER→SYSTEM→USER→SYSTEM、真实 -L、set、无 sudo restart、disable/remove | 同一 TTY 复用中间授权；root/user plist owner/mode/domain；精确清理 | 2026-08-31 成功路径通过；权限、冲突和逐步回滚由自动故障注入覆盖。 |
-| Apple Silicon 新机（待执行） | 从 Release Universal 2 安装；同一 user 生命周期和真实 SSH | 首次 sudo、LaunchDaemon 双向迁移、restart、disable | 新手文案、无变量安装流程、授权提示 | 无 Rosetta 依赖；用户能按文档独立完成；退出/失败恢复终端。 |
+| Apple Silicon（M6 服务已通过，安装体验待验） | 从 Release Universal 2 安装；同一 user 生命周期和真实 SSH | 首次 sudo、LaunchDaemon 双向迁移、restart、disable | 新手文案、无变量安装流程、授权提示 | 无 Rosetta 依赖；用户能按文档独立完成；退出/失败恢复终端。 |
 | Monitor + sudo | user 行与 system 行混合 | 对 system persistent 执行 `x`→disable；另测 system `r` | disable 时 raw mode → sudo → raw mode；restart 始终无密码 | 密码字符不进入 TUI，所有路径恢复光标和终端；restart 的 sudo 调用数为 0。 |
 | 故障隔离 | 一条 plist/状态/日志故意损坏 | system 行权限不可读 | 一坏行不能拖垮 Monitor/status --all | 其他行继续刷新；坏行有 condition/action。 |
 | Flag/语言 | en、zh-CN、NO_COLOR、非 TTY、JSON | sudo 提示与 JSON 同时存在 | stdout/stderr、ANSI、控制序列 | JSON 纯净；NO_COLOR 无颜色；非 TTY 不进入 TUI。 |
 
 system Scope 真机验收必须在专用测试 Connection 上执行，记录 `/Library/LaunchDaemons`
 精确目标和清理结果；不得用生产隧道承载验收自身的远程会话。Intel 已按此规则完成，
-Apple Silicon 仍待执行。
+[Apple M6](../validation/results/v1-m6-2026-12-18.md) 也已完成服务验收。
 
 ### 15.2 Linux Docker（PID 1 systemd，已通过）
 
@@ -699,7 +699,7 @@ Preview 基线和后续变更持续满足：
 2. 所有“当前行为”变化写入 Changelog；未实现的建议不写成 Release 能力。
 3. 普通、race、vet、staticcheck、diff-check 全绿。
 4. 机器契约、Skill、Schema 与 26 命令清单一致。
-5. 保存已完成的 Intel macOS/Linux Docker 原始证据；Apple Silicon 与非容器 Linux 保持为
-   稳定版前未完成门禁。
+5. 保存 Intel macOS、Apple M6、Linux Docker 和非容器 OpenCloudOS KVM 的验收记录。
+   Linux 物理机与完整登录会话恢复仍待验证。
 6. 独立 Reviewer 复审交互一致性、安全、回滚和文档真实性。
 7. 未通过的项目明确标为 Preview 限制；不能用“应该可以”代替验证。

@@ -76,6 +76,14 @@ func checkSSH(ctx context.Context, args []string, streams IO, opts options) erro
 	} else {
 		for _, item := range report.Conditions {
 			fmt.Fprintf(streams.Out, "%s: %s\n", item.Code, item.Message)
+			if !report.Healthy && (item.Code == "ssh_authentication_failed" || item.Code == "ssh_dns_failed") {
+				renderSSHConfigHint(streams, opts)
+			}
+		}
+		if report.Healthy {
+			fmt.Fprintln(streams.Out, localized(opts.Language,
+				"Only SSH authentication was checked. Forwarding and target reachability remain unverified.",
+				"仅检查了 SSH 认证，尚未验证端口转发和目标服务是否可达。"))
 		}
 	}
 	if !report.Healthy {

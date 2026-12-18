@@ -649,6 +649,7 @@ func TestScopeAuthorizationCoversBothMigrationDirectionsButNotSameScope(t *testi
 }
 
 func TestScopeAuthorizationNoTTYFailsFastWithTypedJSON(t *testing.T) {
+	t.Setenv("TUNLITE_LANG", "zh-CN")
 	home := t.TempDir()
 	t.Setenv("TUNLITE_HOME", home)
 	setTestSSH(t)
@@ -673,6 +674,7 @@ func TestScopeAuthorizationNoTTYFailsFastWithTypedJSON(t *testing.T) {
 }
 
 func TestInteractiveScopeAuthorizationKeepsJSONStdoutPureAndPromptsOnStderr(t *testing.T) {
+	t.Setenv("TUNLITE_LANG", "en")
 	home := t.TempDir()
 	t.Setenv("TUNLITE_HOME", home)
 	setTestSSH(t)
@@ -918,6 +920,7 @@ func TestScopeMigrationPreservesRenamedNativeServiceBinding(t *testing.T) {
 }
 
 func TestInteractiveScopeMigrationShowsImpactAndIntermediateProgress(t *testing.T) {
+	t.Setenv("TUNLITE_LANG", "en")
 	home := t.TempDir()
 	t.Setenv("TUNLITE_HOME", home)
 	setTestSSH(t)
