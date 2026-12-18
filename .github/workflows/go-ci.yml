@@ -88,6 +88,10 @@ jobs:
       - run: scripts/package-release.sh "$PACKAGE_VERSION"
       - run: scripts/verify-release.sh "$PACKAGE_VERSION"
       - run: scripts/test-bootstrap-release.sh "$PACKAGE_VERSION" dist
+      - name: Test migration with the verified macOS binary and simulated services
+        run: |
+          tar -xzf dist/tunlite_*_macos.tar.gz -C "$RUNNER_TEMP" tunlite
+          python3 scripts/test-migration.py dist/tunlite-migrate.js "$RUNNER_TEMP/tunlite"
       - name: Share verified preview archives with Linux E2E
         if: matrix.version == 'v1.0.0-preview.2'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

@@ -85,11 +85,20 @@ func TestVerifierValidatesSkillInEveryPlatformArchive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	const helper = "tunlite-migrate.js"
+	script, err := os.ReadFile(filepath.Join(root, "scripts", helper))
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, mutation := range []string{"valid", "missing", "mismatched", "executable", "symlink"} {
 		for _, platform := range []string{"linux_arm64", "linux_x64", "macos"} {
 			t.Run(mutation+"/"+platform, func(t *testing.T) {
 				dist := t.TempDir()
 				var sums strings.Builder
+				if err := os.WriteFile(filepath.Join(dist, helper), script, 0o644); err != nil {
+					t.Fatal(err)
+				}
+				fmt.Fprintf(&sums, "%x  %s\n", sha256.Sum256(script), helper)
 				for _, target := range []string{"linux_arm64", "linux_x64", "macos"} {
 					name := "tunlite_1.0.0-preview.1_" + target + ".tar.gz"
 					var archive bytes.Buffer
@@ -171,6 +180,20 @@ func TestVerifierValidatesSkillInEveryPlatformArchive(t *testing.T) {
 				}
 				if mutation == "valid" && err != nil {
 					t.Fatalf("valid archive rejected: %v\n%s", err, out)
+				}
+				if mutation == "valid" && platform == "linux_x64" {
+					// A modified script must fail even if the checksums were recomputed.
+					fake := []byte("modified helper")
+					if err := os.WriteFile(filepath.Join(dist, helper), fake, 0o644); err != nil {
+						t.Fatal(err)
+					}
+					updated := strings.Replace(sums.String(), fmt.Sprintf("%x", sha256.Sum256(script)), fmt.Sprintf("%x", sha256.Sum256(fake)), 1)
+					if err := os.WriteFile(filepath.Join(dist, "SHA256SUMS"), []byte(updated), 0o644); err != nil {
+						t.Fatal(err)
+					}
+					if failure, err := verify(""); err == nil || !strings.Contains(string(failure), "migration helper differs") {
+						t.Fatalf("expected rejection for modified helper: %v\n%s", err, failure)
+					}
 				}
 				if mutation != "valid" && err == nil {
 					t.Fatalf("%s Skill accepted in %s:\n%s", mutation, platform, out)

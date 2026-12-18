@@ -39,7 +39,8 @@ v1.0.0-preview.1 -> tunlite version -> 1.0.0-preview.1
 
 - macOS：同时包含 x86_64 和 arm64 的 Universal 2 `.tar.gz`。
 - Linux：分别提供 x64、arm64 的 `.tar.gz`。
-- 覆盖全部压缩包的 `SHA256SUMS`。
+- 独立的 `tunlite-migrate.js`，供 Node 0.10.3 用户一次性迁移。
+- 覆盖全部压缩包和迁移脚本的 `SHA256SUMS`。
 - GitHub Actions 对产物生成的 Artifact Attestation。
 
 本地和 CI 使用同一入口：

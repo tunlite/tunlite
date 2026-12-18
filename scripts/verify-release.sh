@@ -15,10 +15,13 @@ macos="tunlite_${plain_version}_macos.tar.gz"
 linux_x64="tunlite_${plain_version}_linux_x64.tar.gz"
 linux_arm64="tunlite_${plain_version}_linux_arm64.tar.gz"
 
-expected_files="SHA256SUMS
+helper="tunlite-migrate.js"
+expected_checksum_files="$helper
 $linux_arm64
 $linux_x64
 $macos"
+expected_files="SHA256SUMS
+$expected_checksum_files"
 actual_files="$(find "$output" -mindepth 1 -maxdepth 1 -exec basename {} \; | LC_ALL=C sort)"
 if [ "$actual_files" != "$expected_files" ]; then
   echo "tunlite: release directory contains an unexpected file set" >&2
@@ -26,13 +29,15 @@ if [ "$actual_files" != "$expected_files" ]; then
   exit 1
 fi
 
-expected_checksum_files="$linux_arm64
-$linux_x64
-$macos"
 actual_checksum_files="$(awk '{ print $2 }' "$output/SHA256SUMS" | LC_ALL=C sort)"
 if [ "$actual_checksum_files" != "$expected_checksum_files" ]; then
-  echo "tunlite: SHA256SUMS does not cover the exact release archive set" >&2
+  echo "tunlite: SHA256SUMS does not cover the exact release asset set" >&2
   printf 'expected:\n%s\nactual:\n%s\n' "$expected_checksum_files" "$actual_checksum_files" >&2
+  exit 1
+fi
+
+if [ ! -f "$output/$helper" ] || [ -L "$output/$helper" ] || ! cmp -s "$output/$helper" "$source_root/scripts/$helper"; then
+  echo "tunlite: migration helper differs from canonical source" >&2
   exit 1
 fi
 

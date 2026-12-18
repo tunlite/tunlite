@@ -7,6 +7,47 @@
 Plan a short interruption per tunnel. Keep a separate way to reach the machine if you are
 using the tunnel you plan to change. Windows users should stay on 0.x for now.
 
+### Guided migration on macOS and Linux
+
+Keep 0.10.3 on PATH. Its `update` command expects a Node package and cannot
+install Go v1. Download `tunlite-migrate.js`, the matching platform archive and
+`SHA256SUMS` from the same [release](https://github.com/tunlite/tunlite/releases).
+Verify both files before execution. Extract the v1 binary into a separate,
+permanent directory (services use this path). For example, from a fresh directory
+containing just the three downloads, using Node 18+ and shasum:
+
+```sh
+shasum -a 256 -c SHA256SUMS --ignore-missing
+# Confirm BOTH the script and the selected archive reported OK before continuing.
+mkdir -p "$HOME/.local/tunlite-v1"
+tar -xzf tunlite_*.tar.gz -C "$HOME/.local/tunlite-v1" tunlite
+new="$HOME/.local/tunlite-v1/tunlite"
+node tunlite-migrate.js --new "$new" --dry-run
+# Review warnings and arrange independent access first.
+node tunlite-migrate.js --new "$new"
+```
+
+Use `--old /absolute/path/to/old/tunlite` if needed. To export only, run
+`node tunlite-migrate.js --export connections.json` and then
+`"$new" validate connections.json` on the destination. Keep this file private.
+Custom `--config FILE` paths are for export and preview. A single tag maps
+to a group. Resolve multiple tags in a private copy before exporting.
+Check SSH options, identity paths and aliases manually. V1 ignores
+`~/.ssh/config`. Webhooks, automatic key setup and enabled state stay out of the export.
+
+Keep both configurations unchanged in other sessions during migration.
+Interactive mode saves a private backup under `~/.tunlite-migration-*` and
+asks before importing stopped declarations. For each enabled connection it
+offers to check authentication, disable the old tunnel and enable v1 autostart.
+Verify real traffic before answering yes. A failed switch or rejected traffic
+check triggers a rollback attempt for that tunnel. Verify recovery yourself.
+After interruption, partial import or a skipped switch, inspect both versions.
+Finish existing declarations manually, skipping add. Never force a reimport.
+Retire the old daemon and adjust PATH only after verifying all connections
+and login recovery. See manual steps and rollback below.
+
+### Manual migration
+
 1. Before installing over anything, run `type -a tunlite` and `tunlite --version`.
    Keep the old runtime and install the verified [v1 binary](INSTALL_AND_ACCEPTANCE.md)
    at a separate path. The examples below assume two existing absolute paths.
@@ -66,6 +107,34 @@ editing any files. Do not import over live services to resolve a version mismatc
 ## 从 0.10.3 迁移到 Go 版
 
 每条连接会短暂中断。操作前准备独立的远程登录通道。Windows 暂留在旧版。
+
+### 使用迁移脚本
+
+保留旧版 0.10.3 和 Node.js 18+。旧版 `update` 无法安装 Go 版。
+从[同一版本](https://github.com/tunlite/tunlite/releases)下载 `tunlite-migrate.js`、
+本机压缩包和 `SHA256SUMS`，放进空目录。按上方 Guided migration 命令核对两项
+校验结果并解压。新版服务依赖二进制路径，请保留该目录。
+
+```sh
+new="$HOME/.local/tunlite-v1/tunlite"
+node tunlite-migrate.js --new "$new" --dry-run
+# 确认预演结果，并准备独立登录通道后再执行
+node tunlite-migrate.js --new "$new"
+```
+
+旧版默认取自 PATH，也可指定 `--old /旧版绝对路径/tunlite`。
+只导出时执行 `node tunlite-migrate.js --export connections.json`，在目标机用
+`"$new" validate connections.json` 校验。自定义 `--config 文件` 仅用于导出或预演。
+单标签转为分组，多标签请在私有配置副本中选一个再导出。核对 SSH 别名、选项和密钥路径。
+导出不含 Webhook、自动配钥和启用状态。
+
+迁移期间请勿在其他会话中修改两边的配置。交互迁移会在 `~/.tunlite-migration-*` 私密备份原配置和转换结果，经确认后导入停止的连接。
+对原已启用的连接逐条确认，检查认证、停旧、开启新版自启。请用实际流量验证后再回答 y。
+切换失败或流量验证未通过时，脚本会尝试恢复当前连接，请自行核实恢复情况。
+若中断、部分导入或跳过切换，请检查两边状态，按下方步骤手动完成，已有声明跳过 add，
+不要强制覆盖。确认全部连接和重新登录恢复正常后，再处理旧服务和 PATH。
+
+### 手动迁移
 
 1. 用 `type -a tunlite` 和 `tunlite --version` 确认旧版路径。保留旧运行时，将
    [已校验的 Go 二进制](INSTALL_AND_ACCEPTANCE.md) 放在独立路径。上方第一组命令中的

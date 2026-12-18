@@ -12,7 +12,7 @@ kit="$out/tunlite-check"
 mkdir -p "$kit/scripts" "$kit/skill/use-tunlite" "$kit/dist"
 cp "$dist/"* "$kit/dist/"
 cp skill/use-tunlite/SKILL.md "$kit/skill/use-tunlite/"
-cp scripts/test-offline.sh scripts/test-macos-system-e2e.sh scripts/package-release.sh scripts/verify-release.sh "$kit/scripts/"
+cp scripts/tunlite-migrate.js scripts/test-offline.sh scripts/test-macos-system-e2e.sh scripts/package-release.sh scripts/verify-release.sh "$kit/scripts/"
 cp docs/OFFLINE_CHECK.md "$kit/README.md"
 for target in darwin-arm64 darwin-amd64 linux-amd64 linux-arm64; do
   mkdir -p "$kit/bin/$target"

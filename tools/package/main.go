@@ -69,7 +69,17 @@ func run(args []string) error {
 		{os: "linux", arch: "amd64"},
 		{os: "linux", arch: "arm64"},
 	}
-	archives := []string{darwinArchive}
+	// Keep the one-time Node helper separate from normal installations.
+	const helper = "tunlite-migrate.js"
+	script, err := os.ReadFile(filepath.Join("scripts", helper))
+	if err != nil {
+		return err
+	}
+	migrationPath := filepath.Join(output, helper)
+	if err := os.WriteFile(migrationPath, script, 0o644); err != nil {
+		return err
+	}
+	assets := []string{darwinArchive, migrationPath}
 	for _, item := range targets {
 		binaryName := "tunlite"
 		binaryPath := filepath.Join(temporary, item.os+"-"+item.arch+"-"+binaryName)
@@ -85,10 +95,10 @@ func run(args []string) error {
 		if err := writeTarGZ(archivePath, binaryPath, binaryName); err != nil {
 			return err
 		}
-		archives = append(archives, archivePath)
+		assets = append(assets, archivePath)
 	}
-	sort.Strings(archives)
-	return writeChecksums(filepath.Join(output, "SHA256SUMS"), archives)
+	sort.Strings(assets)
+	return writeChecksums(filepath.Join(output, "SHA256SUMS"), assets)
 }
 
 func prepareOutputDirectory(output string) error {
@@ -189,19 +199,19 @@ func releaseEntries(binaryPath, binaryName string) []releaseEntry {
 	}
 }
 
-func writeChecksums(path string, archives []string) error {
+func writeChecksums(path string, assets []string) error {
 	file, err := os.Create(path)
 	if err != nil {
 		return err
 	}
 	defer file.Close()
-	for _, archive := range archives {
-		raw, err := os.ReadFile(archive)
+	for _, asset := range assets {
+		raw, err := os.ReadFile(asset)
 		if err != nil {
 			return err
 		}
 		sum := sha256.Sum256(raw)
-		if _, err := fmt.Fprintf(file, "%s  %s\n", hex.EncodeToString(sum[:]), filepath.Base(archive)); err != nil {
+		if _, err := fmt.Fprintf(file, "%s  %s\n", hex.EncodeToString(sum[:]), filepath.Base(asset)); err != nil {
 			return err
 		}
 	}
