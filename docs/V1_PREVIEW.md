@@ -231,9 +231,14 @@ Tag 触发的 Release workflow 会在自身运行中执行跨平台 test/vet、r
 module/staticcheck/govulncheck、真实 OpenSSH，以及归档二进制的 macOS launchd E2E；只有
 这些 Job 全部成功后才 Attest 并允许 `publish`。Workflow 把已经生成的 `dist` 显式传给
 `scripts/test-release-e2e.sh`，E2E 解包并运行的正是随后 Attest、上传和发布的 macOS
-归档，不允许测试后再重建另一份产物。Linux Docker E2E 在推送 Preview Tag 前单独完成并
-记录，因为 GitHub macOS 打包 Runner 不提供 Docker，而 Ubuntu Runner 无法生成需要
-Apple `lipo` 的完整 Release 目录。
+归档，不允许测试后再重建另一份产物。
+
+普通 Go CI 在 GitHub 托管的 macOS Runner 上打包并校验 `v1.0.0-preview.2`，
+将完整的 `dist` 作为工作流产物保留一天。托管的 Ubuntu Runner 下载同一批归档，
+执行 `scripts/test-linux-docker-e2e.sh v1.0.0-preview.2 dist`，重新校验目录、校验和、
+归档内容和本机二进制版本，然后在 Docker 中测试 Linux x64 包。省略目录时，脚本会
+先本地打包，需要 macOS 和 Apple `lipo`。推送预览版 Tag 前须核对对应提交的验收结果，
+Tag 发布流程保持独立。
 
 `v1.0.0-preview.1` 发布时已完成 Intel Mac 验收。稳定版要求的 Apple Silicon
 用户和系统服务验收已在后续 r2 离线包上完成，Linux 已在非容器 KVM 主机完成用户级测试，物理机尚未验证。
@@ -279,6 +284,9 @@ stderr 没有密码提示。因为产品使用绝对 `/usr/bin/sudo`，普通 PA
 调用；该行为门禁也不能排除只针对 install/rm 等命令配置的 command-specific NOPASSWD，
 因此不得把它表述成完整系统调用审计。失败清理绝不从 trap 请求密码；如果 root artifact
 无法无交互移除，脚本会保留诊断目录并打印精确人工恢复命令。
+
+运行 Linux Docker E2E 的宿主机需要 `jq` 和能构建、运行 `linux/amd64` 镜像的 Docker。
+ARM 宿主机还须启用 amd64 模拟（例如 QEMU 或 Docker Desktop 的 Rosetta 支持）。
 
 Linux Docker E2E 使用 Ubuntu 24.04、PID 1 systemd、lingering systemd user manager 和真实
 OpenSSH。它验证 `-L`、`-R`、`-D` 流量，background → persistent 不换 PID，SSH 被
