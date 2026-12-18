@@ -1,5 +1,8 @@
-"""Exercise the release helper in isolation. Only validate and plan with real Go."""
+"""Exercise the standalone helper in isolation. Only validate and plan with real Go."""
+import hashlib
 import json
+import platform
+import tarfile
 import os
 import pathlib
 import pty
@@ -85,6 +88,49 @@ class Migration(unittest.TestCase):
     def changes(self):
         return [line.split()[:2] for line in (self.root / "calls").read_text().splitlines()
                 if line.split()[1] in ("disable", "enable", "import") and "--dry-run" not in line]
+
+    def test_documented_command(self):
+        guide = Path(__file__).resolve().parents[1] / "docs/UPGRADE.md"
+        command, = set(line for line in guide.read_text().splitlines() if line.startswith("f=$(mktemp)"))
+        suffix = "macos" if sys.platform == "darwin" else (
+            "linux_arm64" if platform.machine() == "aarch64" else "linux_x64")
+        archive = self.root / f"tunlite_1.0.0_{suffix}.tar.gz"
+        with tarfile.open(archive, "w:gz") as tar:
+            tar.add(binary, arcname="tunlite")
+        digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+        sums = self.root / "SHA256SUMS"
+        sums.write_text(f"{digest}  {archive.name}\n")
+        self.env.update(PATH=str(self.root) + os.pathsep + self.env["PATH"],
+                        HELPER=helper, TMPDIR=str(self.root))
+        old = self.root / "tunlite"
+        old.write_text('#!/bin/sh\nexec "$HOME/old" "$@"\n')
+        old.chmod(0o700)
+        curl = self.root / "curl"
+        curl.write_text("""#!/usr/bin/env python3
+import os, shutil, sys
+from pathlib import Path
+url, = [a for a in sys.argv if a.startswith('https://')]
+dest = sys.argv[sys.argv.index('-o') + 1]
+if url == 'https://raw.githubusercontent.com/tunlite/tunlite/main/scripts/tunlite-migrate.js':
+    shutil.copyfile(os.environ['HELPER'], dest)
+else:
+    assert url.startswith('https://github.com/tunlite/tunlite/releases/download/v1.0.0/')
+    shutil.copyfile(Path(url).name, dest)
+""")
+        curl.chmod(0o700)
+        self.cmd, self.new = ["sh", "-ec", command], []
+        target = self.root / ".local/tunlite-v1/bin/tunlite"
+        self.cmd[-1] = command + " --dry-run"
+        self.invoke([])
+        self.assertFalse(target.exists())
+        self.cmd[-1] = command
+        sums.write_text(f"{'0' * 64}  {archive.name}\n")
+        self.interactive("", False)
+        self.assertFalse(target.exists())
+        sums.write_text(f"{digest}  {archive.name}\n")
+        self.interactive("n", True)
+        self.assertEqual(target.read_bytes(), Path(binary).read_bytes())
+        self.assertFalse(self.changes())
 
     def test_export_and_preview(self):
         args = ["--export", "out.json"]

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// Standalone bridge for Node 0.10.3 users. No dependencies or downloads.
+// Standalone bridge for Node 0.10.3 users. No npm dependencies.
 'use strict';
 
+const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -12,9 +13,11 @@ const { setTimeout: delay } = require('node:timers/promises');
 
 const usage = `Usage:
   node tunlite-migrate.js [--old PATH] [--config FILE] --export FILE
-  node tunlite-migrate.js [--old PATH] [--config FILE] --new /path/to/tunlite [--dry-run]
+  node tunlite-migrate.js [--old PATH] [--config FILE] [--new /path/to/tunlite] [--dry-run]
 
---old defaults to tunlite on PATH. Use a separate, verified v1 binary.
+--old defaults to tunlite on PATH. Downloads v1.0.0 from GitHub unless --new or --export is supplied.
+Live migration installs it separately at ~/.local/tunlite-v1/bin/tunlite.
+Use --new to supply an absolute path to an existing verified v1 binary.
 Export creates a new file. Dry-run validates and previews without stopping anything.
 Custom config files are for export or dry-run only. Live migration requires a
 terminal and independent access to this machine. Never switch your only way in.`;
@@ -29,7 +32,7 @@ function options(args) {
              args[0] && !args[0].startsWith('--')) opts[key] = args.shift();
     else throw Error(usage);
   }
-  if (opts['--export'] ? opts['--new'] || opts['--dry-run'] : !path.isAbsolute(opts['--new'] || '')) {
+  if (opts['--export'] ? opts['--new'] || opts['--dry-run'] : opts['--new'] && !path.isAbsolute(opts['--new'])) {
     throw Error(usage);
   }
   return opts;
@@ -85,6 +88,51 @@ function run(binary, args, env = process.env) {
   } catch (err) {
     if (err.stdout && args[0] !== 'export') console.error(err.stdout.trim());
     throw Error(`${binary} ${args[0]} failed (${err.code || err.signal || err.status})`);
+  }
+}
+
+function download(dir, live) {
+  if (!['darwin', 'linux'].includes(process.platform) || !['x64', 'arm64'].includes(process.arch)) {
+    throw Error('Automatic download supports macOS and Linux on x64 or arm64.');
+  }
+  const suffix = process.platform === 'darwin' ? 'macos' : 'linux_' + process.arch;
+  const asset = `tunlite_1.0.0_${suffix}.tar.gz`;
+  const base = 'https://github.com/tunlite/tunlite/releases/download/v1.0.0/';
+  const bin = live ? path.join(os.homedir(), '.local/tunlite-v1/bin') : dir;
+  fs.mkdirSync(bin, { recursive: true, mode: 0o700 });
+  const temp = fs.mkdtempSync(path.join(bin, '.download-'));
+  try {
+    console.log(`Downloading ${asset} and verifying SHA-256…`);
+    for (const name of ['SHA256SUMS', asset]) {
+      run('curl', ['-q', '-fsSL', '--proto', '=https', '--max-time', '180',
+        '-o', path.join(temp, name), base + name]);
+    }
+    const archive = path.join(temp, asset);
+    const hash = createHash('sha256').update(fs.readFileSync(archive)).digest('hex');
+    const matches = fs.readFileSync(path.join(temp, 'SHA256SUMS'), 'utf8').trim().split(/\r?\n/)
+      .map(row => row.trim().split(/\s+/)).filter(fields => fields[1] === asset);
+    if (matches.length !== 1 || matches[0].length !== 2 || matches[0][0] !== hash) {
+      throw Error(`SHA-256 verification failed for ${asset}`);
+    }
+    const bytes = execFileSync('tar', ['-xOzf', archive, 'tunlite'], { maxBuffer: 64 * 1024 * 1024 });
+    const binary = path.join(bin, 'tunlite');
+    const staged = path.join(temp, 'tunlite');
+    fs.writeFileSync(staged, bytes, { flag: 'wx', mode: 0o700 });
+    if (JSON.parse(run(staged, ['version', '--json', '--non-interactive'])).version !== '1.0.0') {
+      throw Error('Expected Tunlite v1.0.0 in the verified archive.');
+    }
+    try {
+      fs.linkSync(staged, binary);
+    } catch (err) {
+      if (err.code !== 'EEXIST') throw err;
+      if (!fs.lstatSync(binary).isFile() || !fs.readFileSync(binary).equals(bytes)) {
+        throw Error(`Refusing to overwrite ${binary}. Use --new to select a verified v1 binary.`);
+      }
+    }
+    if (live) console.log(`v1 binary: ${binary}`);
+    return binary;
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
   }
 }
 
@@ -172,7 +220,6 @@ async function main(args) {
     throw Error('Interactive migration requires a terminal. Use --dry-run to preview.');
   }
   const old = (...args) => run(opts['--old'] || 'tunlite', args, { ...process.env, TUNLITE_CONFIG: config });
-  const next = (...args) => run(opts['--new'], [...args, '--non-interactive']);
   if (old('version') !== '0.10.3') throw Error('Expected Node Tunlite 0.10.3. Supply --old PATH.');
   const snapshot = fs.readFileSync(config);
   const source = JSON.parse(old('export', '--json'));
@@ -182,10 +229,14 @@ async function main(args) {
     write(opts['--export'], data);
     return console.log(`Exported ${source.tunnels.length} connections. Run v1 validate on this file before importing, especially for SSH options.`);
   }
-  if (!/^1\./.test(JSON.parse(next('version', '--json')).version)) throw Error('Expected Tunlite v1 at --new.');
   const dir = fs.mkdtempSync(path.join(live ? os.homedir() : os.tmpdir(), '.tunlite-migration-'));
   const file = path.join(dir, 'connections.json');
   try {
+    const binary = opts['--new'] || download(dir, live);
+    const next = (...args) => run(binary, [...args, '--non-interactive']);
+    if (opts['--new'] && !/^1\./.test(JSON.parse(next('version', '--json')).version)) {
+      throw Error('Expected Tunlite v1 at --new.');
+    }
     write(file, data);
     if (live) {
       write(path.join(dir, 'config.json'), snapshot);

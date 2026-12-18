@@ -9,27 +9,23 @@ using the tunnel you plan to change. Windows users should stay on 0.x for now.
 
 ### Guided migration on macOS and Linux
 
-Keep 0.10.3 on PATH. Its `update` command expects a Node package and cannot
-install Go v1. Download `tunlite-migrate.js`, the matching platform archive and
-`SHA256SUMS` from the same [release](https://github.com/tunlite/tunlite/releases).
-Verify both files before execution. Extract the v1 binary into a separate,
-permanent directory (services use this path). For example, from a fresh directory
-containing just the three downloads, using Node 18+ and shasum:
+Keep 0.10.3 on PATH with Node 18+. Its `update` command cannot install Go v1.
+Once v1.0.0 is published, run this in an interactive terminal:
 
 ```sh
-shasum -a 256 -c SHA256SUMS --ignore-missing
-# Confirm BOTH the script and the selected archive reported OK before continuing.
-mkdir -p "$HOME/.local/tunlite-v1"
-tar -xzf tunlite_*.tar.gz -C "$HOME/.local/tunlite-v1" tunlite
-new="$HOME/.local/tunlite-v1/tunlite"
-node tunlite-migrate.js --new "$new" --dry-run
-# Review warnings and arrange independent access first.
-node tunlite-migrate.js --new "$new"
+f=$(mktemp) && curl -qfsSL --proto '=https' https://raw.githubusercontent.com/tunlite/tunlite/main/scripts/tunlite-migrate.js -o "$f" && node "$f"
 ```
 
-Use `--old /absolute/path/to/old/tunlite` if needed. To export only, run
-`node tunlite-migrate.js --export connections.json` and then
-`"$new" validate connections.json` on the destination. Keep this file private.
+The [standalone script](../scripts/tunlite-migrate.js) downloads the v1.0.0
+archive for your platform and checks it against the release SHA-256 before
+installing alongside the old CLI at `~/.local/tunlite-v1/bin/tunlite`.
+Declining import leaves that binary in place. Keep this path for the services. Append `--dry-run` to preview without installing,
+or `--export connections.json` to export privately without downloading v1.
+Validate the export with `tunlite validate connections.json` on the v1 machine.
+Use `--old /path/to/old/tunlite` to select 0.10.3 or `--new /path/to/new/tunlite`
+to use an existing verified binary offline. To inspect the script first, stop
+before `&& node "$f"`. The command runs code from the main branch.
+
 Custom `--config FILE` paths are for export and preview. A single tag maps
 to a group. Resolve multiple tags in a private copy before exporting.
 Check SSH options, identity paths and aliases manually. V1 ignores
@@ -110,21 +106,21 @@ editing any files. Do not import over live services to resolve a version mismatc
 
 ### 使用迁移脚本
 
-保留旧版 0.10.3 和 Node.js 18+。旧版 `update` 无法安装 Go 版。
-从[同一版本](https://github.com/tunlite/tunlite/releases)下载 `tunlite-migrate.js`、
-本机压缩包和 `SHA256SUMS`，放进空目录。按上方 Guided migration 命令核对两项
-校验结果并解压。新版服务依赖二进制路径，请保留该目录。
+保留 PATH 中的 0.10.3 和 Node.js 18+。旧版 `update` 无法安装 Go 版。
+v1.0.0 发布后，在交互终端执行这一条命令。
 
 ```sh
-new="$HOME/.local/tunlite-v1/tunlite"
-node tunlite-migrate.js --new "$new" --dry-run
-# 确认预演结果，并准备独立登录通道后再执行
-node tunlite-migrate.js --new "$new"
+f=$(mktemp) && curl -qfsSL --proto '=https' https://raw.githubusercontent.com/tunlite/tunlite/main/scripts/tunlite-migrate.js -o "$f" && node "$f"
 ```
 
-旧版默认取自 PATH，也可指定 `--old /旧版绝对路径/tunlite`。
-只导出时执行 `node tunlite-migrate.js --export connections.json`，在目标机用
-`"$new" validate connections.json` 校验。自定义 `--config 文件` 仅用于导出或预演。
+命令从 main 分支下载并执行[独立脚本](../scripts/tunlite-migrate.js)。要先检查脚本，
+请暂时省略末尾的 `&& node "$f"`。脚本自动下载对应平台的 v1.0.0，核对 SHA-256，
+将新版放在 `~/.local/tunlite-v1/bin/tunlite`，保留旧版。取消导入后也会保留新版二进制，服务依赖此路径。
+
+在命令末尾加 `--dry-run` 可只预演，不安装。加 `--export connections.json` 可只导出，
+无需下载新版。请私密保存，在目标机用新版 `tunlite validate connections.json` 校验。
+可用 `--old /旧版绝对路径/tunlite` 指定旧版，或用 `--new /新版绝对路径/tunlite` 离线使用已校验的新版。
+自定义 `--config 文件` 仅用于导出或预演。
 单标签转为分组，多标签请在私有配置副本中选一个再导出。核对 SSH 别名、选项和密钥路径。
 导出不含 Webhook、自动配钥和启用状态。
 

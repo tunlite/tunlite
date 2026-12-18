@@ -14,7 +14,7 @@ Tunlite 把 OpenSSH 端口转发变成有名字的 Connection，可以在前台�
 v1 预览版是单文件 Go 二进制。系统中没有管理全部连接的中心常驻进程：每个持久
 Connection 直接属于 systemd 或 launchd，一条连接失败不会拖垮其他连接。
 
-从 Node.js 0.10.3 升级时，保留旧版，用 Release 中独立的 `tunlite-migrate.js` 预演迁移。请先阅读[升级与回退指南](https://github.com/tunlite/tunlite/blob/main/docs/UPGRADE.md)。
+从 Node.js 0.10.3 升级时，请保留旧版。迁移命令见[升级与回退指南](https://github.com/tunlite/tunlite/blob/main/docs/UPGRADE.md)。
 
 ## 安装预览版
 

@@ -15,7 +15,7 @@ The v1 preview is a single Go binary. There is no central background controller:
 each persistent connection is owned directly by systemd or launchd, so one failing
 connection does not take the others down.
 
-Moving from Node.js 0.10.3? Preview the switch with the optional `tunlite-migrate.js` release asset before replacing your CLI. Read the [upgrade and rollback guide](https://github.com/tunlite/tunlite/blob/main/docs/UPGRADE.md) first.
+Moving from Node.js 0.10.3? Keep the old CLI and use the one-command migration in the [upgrade and rollback guide](https://github.com/tunlite/tunlite/blob/main/docs/UPGRADE.md) first.
 
 ## Install the preview
 
