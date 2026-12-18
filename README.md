@@ -256,8 +256,9 @@ The current hardware evidence is intentionally narrower than the build matrix. O
 2026-08-31, Intel macOS passed the final Universal 2 build check, LaunchAgent release
 E2E, and an isolated LaunchDaemon USER→SYSTEM→USER→SYSTEM lifecycle with real `-L`
 traffic, system `set`, restart without sudo, disable/remove, and exact cleanup. Ubuntu
-24.04 PID 1 systemd Docker E2E has passed. Apple Silicon hardware and non-container
-Linux hosts remain unverified and are required before stable `v1.0.0`, not Preview.1.
+24.04 PID 1 systemd Docker E2E has passed. On 2026-12-18, the [Apple M6 offline check](validation/results/v1-m6-2026-12-18.md)
+passed both launchd scopes with real SSH traffic and cleanup. A non-container Linux
+hardware check is still required before stable `v1.0.0`.
 
 The Chinese [product design](docs/PROJECT_DIRECTION.md) and
 [architecture design](docs/ARCHITECTURE.md) are the two peer source documents for

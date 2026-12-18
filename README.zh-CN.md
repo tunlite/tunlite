@@ -226,8 +226,8 @@ V1 配置写入 `~/.config/tunlite/connections.json`。`import` 只接受文档�
 校验、LaunchAgent Release E2E，以及隔离 LaunchDaemon 的
 USER→SYSTEM→USER→SYSTEM、真实 `-L` 流量、system `set`、无 sudo restart、
 disable/remove 与精确清理；Ubuntu 24.04 PID 1 systemd Docker E2E 也已通过。
-Apple Silicon 真机和非容器 Linux 主机仍未验证，它们是稳定 `v1.0.0` 而非 Preview.1
-之前的硬门禁。
+2026-12-18，[Apple M6 真机](validation/results/v1-m6-2026-12-18.md)通过用户级和管理员级离线验收，
+覆盖真实 SSH 流量、双向迁移与清理。稳定版发布前仍需完成非容器 Linux 真机验收。
 
 [产品设计](docs/PROJECT_DIRECTION.md)和[架构设计](docs/ARCHITECTURE.md)是 v1 以及后续
 工作的两份并列主文档。

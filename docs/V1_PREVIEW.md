@@ -16,7 +16,7 @@ Go 测试、协议、交叉编译和打包由项目维护者完成，不转嫁�
 | 平台 | 架构 | 前台与配置 CLI | 持久 Connection / Scope | 当前验证等级 |
 |---|---|---:|---:|---|
 | macOS 12+ | x64 | 支持 | launchd user/system 支持 | Intel 真机已通过 Universal 2 构建校验、LaunchAgent Release E2E，以及隔离 LaunchDaemon 双向迁移、真实流量、配置更新、无 sudo restart、disable/remove 与精确清理 |
-| macOS 12+ | arm64 | 支持 | launchd user/system 支持 | 自动测试、Universal 2 构建与交叉编译通过；Apple Silicon user/system 真机仍未验证 |
+| macOS 12+ | arm64 | 支持 | launchd user/system 支持 | 自动测试、Universal 2 构建与交叉编译通过；[Apple M6 真机](../validation/results/v1-m6-2026-12-18.md)于 2026-12-18 通过 r2 user/system 验收 |
 | Linux | x64、arm64 | 支持 | systemd user 支持；system 不支持 | 自动测试、交叉编译及 Ubuntu 24.04 PID 1 systemd 容器 E2E；稳定版前补非容器发行版真机验收 |
 
 系统 `ssh` 必须位于 PATH，或通过 `TUNLITE_SSH` 指定绝对路径。Linux 持久模式需要
@@ -235,9 +235,8 @@ module/staticcheck/govulncheck、真实 OpenSSH，以及归档二进制的 macOS
 记录，因为 GitHub macOS 打包 Runner 不提供 Docker，而 Ubuntu Runner 无法生成需要
 Apple `lipo` 的完整 Release 目录。
 
-`v1.0.0-preview.1` 的门禁是本节命令列表以及已记录的 Intel Mac 验收。Apple Silicon
-真机和非容器 Linux 真机不阻塞 Preview.1，但必须在 Release Notes 和支持矩阵中继续明确
-标为尚未验证；两项都是稳定 `v1.0.0` 前的硬门禁。
+`v1.0.0-preview.1` 发布时已完成 Intel Mac 验收。稳定版要求的 Apple Silicon
+用户和系统服务验收已在后续 r2 离线包上完成，非容器 Linux 真机验收仍待完成。
 
 Release E2E 门禁只在 macOS 上运行：默认本地调用会构建并校验临时 Release 目录；传入第二个
 参数时则严格校验并使用已有目录。例如 workflow 使用
@@ -294,7 +293,6 @@ CI 固定的工具链，不能用本机任意 Go 版本生成后手工上传。
 
 稳定 `v1.0.0` 前还必须在非容器 Linux 真机完成 systemd 用户服务的
 `add → start → stop → enable → status → restart → disable → remove`
-验收，并完成 Apple Silicon 的 user/system 真机验收；逐个平台解压产物并确认嵌入版本
+验收。逐个平台解压产物并确认嵌入版本
 正确，核对 `SHA256SUMS`。Intel macOS 的 user↔system 专用管理员真机成功路径已经完成，
-自动故障注入继续作为迁移失败/回滚门禁。这些未完成项不阻塞 `v1.0.0-preview.1`，但必须在 Preview Release Notes
-和支持矩阵中明确写出，不能用“预计支持”替代事实。
+自动故障注入继续作为迁移失败/回滚门禁。后续发布说明和支持矩阵应列明实际验证范围。

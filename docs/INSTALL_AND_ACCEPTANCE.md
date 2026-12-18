@@ -2,7 +2,7 @@
 
 - **适用版本：** `v1.0.0-preview.1`
 - **适用平台：** macOS 12+、使用 systemd 用户服务的 Linux
-- **最后更新：** 2026-11-06
+- **最后更新：** 2026-12-18
 
 这份文档只保留用户视角的端到端验收：能否安装、能否连接用户自己的 SSH 服务器、
 真实流量能否通过隧道，以及操作系统能否正确托管它。
@@ -13,7 +13,7 @@
 
 ## 1. 项目已经验证什么
 
-以下项目已经由当前开发环境完成，用户不需要再验：
+下表汇总已有验证记录，单独注明后续候选包的测试版本。
 
 | 项目 | 结果 |
 |---|---|
@@ -29,15 +29,14 @@
 | 三个本地候选归档的 SHA-256 | 通过；不代表公开 Release 校验已完成 |
 | bootstrap 下载、校验和原子替换的隔离测试 | 通过；公开 Release 安装须在发布后验证 |
 
-当前开发机是 Intel Mac，因此以下项目不能用交叉编译冒充真机通过：
+[Apple M6 真机](../validation/results/v1-m6-2026-12-18.md)通过了候选包 r2 的用户级和管理员级验收，
+覆盖真实转发、双向迁移和清理。以下场景仍需单独验证。
 
-- Apple Silicon Mac 上的实际安装、登录恢复和真实 SSH 流量。
+- Apple Silicon Mac 上的公开渠道安装、Monitor 交互和重新登录恢复。
 - Linux 真机上的 systemd 用户服务、登录恢复和真实 SSH 流量。
 - 用户自己的 SSH 密钥、网络、跳板机和目标服务。
 
-这些才是后面需要用户或对应平台测试人员完成的内容。
-Apple Silicon user/system 与非容器 Linux 真机验收不阻塞 Preview.1，但仍是稳定
-`v1.0.0` 前的硬门禁。
+非容器 Linux 真机验收仍是稳定 `v1.0.0` 前的硬门禁。
 
 ## 2. 选择安装渠道与平台
 
@@ -424,7 +423,7 @@ curl --socks5-hostname 127.0.0.1:18081 https://example.com/
 ### macOS：Intel 与 M 系列
 
 Intel 与 Apple Silicon 使用同一个 macOS Universal 2 文件和完全相同的安装、验收步骤；
-区别只有 `uname -m` 的架构结果，以及 Apple Silicon 真机门禁仍待完成。先确认 launchd
+可用 `uname -m` 确认当前架构。先确认 launchd
 用户域可用：
 
 ```bash
@@ -446,8 +445,7 @@ launchctl print "gui/$(id -u)/dev.tunlite.connection.preview-test"
 
 Intel Mac 当前已完成 LaunchAgent Release E2E，以及 LaunchDaemon
 USER→SYSTEM→USER→SYSTEM、真实 `-L` 流量、system `set`、无 sudo restart 和清理验证；
-用户自己的 SSH 目标与网络仍需按本文验证。M 系列 Mac 还需在 Apple Silicon 真机完成
-安装、user/system 生命周期、Monitor、真实流量和重新登录恢复，才能标记为硬件通过。
+Apple M6 已通过 r2 的用户服务和系统服务测试。用户自己的 SSH 目标与网络仍需按本文验证。
 
 macOS 还应在不承担唯一远程登录通道的测试 Connection 上验收 system Scope。先从 user
 迁移到 system：
