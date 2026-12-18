@@ -699,7 +699,7 @@ Preview 基线和后续变更持续满足：
 2. 所有“当前行为”变化写入 Changelog；未实现的建议不写成 Release 能力。
 3. 普通、race、vet、staticcheck、diff-check 全绿。
 4. 机器契约、Skill、Schema 与 26 命令清单一致。
-5. 保存已完成的 Intel macOS/Linux Docker 原始证据；Apple Silicon 与非容器 Linux 保持为
-   稳定版前未完成门禁。
+5. 保存 Intel macOS、Apple M6、Linux Docker 和非容器 OpenCloudOS KVM 的验收记录。
+   Linux 物理机与完整登录会话恢复仍待验证。
 6. 独立 Reviewer 复审交互一致性、安全、回滚和文档真实性。
 7. 未通过的项目明确标为 Preview 限制；不能用“应该可以”代替验证。

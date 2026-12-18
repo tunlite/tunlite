@@ -257,8 +257,8 @@ The current hardware evidence is intentionally narrower than the build matrix. O
 E2E, and an isolated LaunchDaemon USER→SYSTEM→USER→SYSTEM lifecycle with real `-L`
 traffic, system `set`, restart without sudo, disable/remove, and exact cleanup. Ubuntu
 24.04 PID 1 systemd Docker E2E has passed. On 2026-12-18, the [Apple M6 offline check](validation/results/v1-m6-2026-12-18.md)
-passed both launchd scopes with real SSH traffic and cleanup. A non-container Linux
-hardware check is still required before stable `v1.0.0`.
+passed both launchd scopes with real SSH traffic and cleanup. The [OpenCloudOS 9.4 x64 KVM test](validation/results/v1-linux-kvm-2026-12-18.md)
+passed user-service and traffic checks. Physical Linux validation remains pending.
 
 The Chinese [product design](docs/PROJECT_DIRECTION.md) and
 [architecture design](docs/ARCHITECTURE.md) are the two peer source documents for

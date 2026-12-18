@@ -17,7 +17,7 @@ Go 测试、协议、交叉编译和打包由项目维护者完成，不转嫁�
 |---|---|---:|---:|---|
 | macOS 12+ | x64 | 支持 | launchd user/system 支持 | Intel 真机已通过 Universal 2 构建校验、LaunchAgent Release E2E，以及隔离 LaunchDaemon 双向迁移、真实流量、配置更新、无 sudo restart、disable/remove 与精确清理 |
 | macOS 12+ | arm64 | 支持 | launchd user/system 支持 | 自动测试、Universal 2 构建与交叉编译通过；[Apple M6 真机](../validation/results/v1-m6-2026-12-18.md)于 2026-12-18 通过 r2 user/system 验收 |
-| Linux | x64、arm64 | 支持 | systemd user 支持；system 不支持 | 自动测试、交叉编译及 Ubuntu 24.04 PID 1 systemd 容器 E2E；稳定版前补非容器发行版真机验收 |
+| Linux | x64、arm64 | 支持 | systemd user 支持；system 不支持 | 自动测试、交叉编译及 Ubuntu 24.04 PID 1 systemd 容器 E2E；[OpenCloudOS 9.4 x64 KVM](../validation/results/v1-linux-kvm-2026-12-18.md) 通过 r2 非容器用户级验收，物理机未验证 |
 
 系统 `ssh` 必须位于 PATH，或通过 `TUNLITE_SSH` 指定绝对路径。Linux 持久模式需要
 可用的 systemd 用户会话；容器、精简发行版和没有用户会话总线的环境应使用
@@ -236,7 +236,7 @@ module/staticcheck/govulncheck、真实 OpenSSH，以及归档二进制的 macOS
 Apple `lipo` 的完整 Release 目录。
 
 `v1.0.0-preview.1` 发布时已完成 Intel Mac 验收。稳定版要求的 Apple Silicon
-用户和系统服务验收已在后续 r2 离线包上完成，非容器 Linux 真机验收仍待完成。
+用户和系统服务验收已在后续 r2 离线包上完成，Linux 已在非容器 KVM 主机完成用户级测试，物理机尚未验证。
 
 Release E2E 门禁只在 macOS 上运行：默认本地调用会构建并校验临时 Release 目录；传入第二个
 参数时则严格校验并使用已有目录。例如 workflow 使用

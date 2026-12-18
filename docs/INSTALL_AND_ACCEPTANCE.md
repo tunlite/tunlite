@@ -33,7 +33,7 @@
 覆盖真实转发、双向迁移和清理。以下场景仍需单独验证。
 
 - Apple Silicon Mac 上的公开渠道安装、Monitor 交互和重新登录恢复。
-- Linux 真机上的 systemd 用户服务、登录恢复和真实 SSH 流量。
+- [OpenCloudOS KVM](../validation/results/v1-linux-kvm-2026-12-18.md) 已通过用户级生命周期、真实流量和接管交还。仍需单独验证物理机及完整登录会话恢复。
 - 用户自己的 SSH 密钥、网络、跳板机和目标服务。
 
 非容器 Linux 真机验收仍是稳定 `v1.0.0` 前的硬门禁。
