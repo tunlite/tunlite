@@ -232,6 +232,10 @@ func runNamed(ctx context.Context, name string, streams IO, opts options) error 
 	if err != nil {
 		return err
 	}
+	if err := recheckDeclaration(store.Path(), name, &connection); err != nil {
+		releaseService()
+		return err
+	}
 	if err := ensureForegroundNativeState(ctx, records, connection, opts); err != nil {
 		releaseService()
 		return err

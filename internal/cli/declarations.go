@@ -110,6 +110,9 @@ func exportConnections(ctx context.Context, args []string, streams IO, opts opti
 	if err != nil {
 		return err
 	}
+	if err := checkDocumentDestination(opts, absolute); err != nil {
+		return err
+	}
 	if !force {
 		if _, err := os.Stat(absolute); err == nil {
 			return conflictError(fmt.Sprintf("config file already exists: %s (use --force to replace it)", absolute))
@@ -127,6 +130,96 @@ func exportConnections(ctx context.Context, args []string, streams IO, opts opti
 		return err
 	}
 	return renderDeclarationWrite(streams, opts, "applied", absolute, len(document.Items))
+}
+
+// Neither schema nor export participates in the live mutation transaction.
+// Even --force must not replace a declaration, service record or lock file.
+func checkDocumentDestination(opts options, output string) error {
+	config, err := connectionStore(opts)
+	if err != nil {
+		return err
+	}
+	dir, err := serviceRecordDirectory()
+	if err != nil {
+		return err
+	}
+	// Atomic replacement changes the final entry, even if it is a symlink.
+	// Protect both the entry and its destination, including storage parents
+	// that MkdirAll would create on a fresh installation.
+	parent, err := resolveDocumentPath(filepath.Dir(output))
+	if err != nil {
+		return err
+	}
+	entry := filepath.Join(parent, filepath.Base(output))
+	dst, err := resolveDocumentPath(output)
+	if err != nil {
+		return err
+	}
+	check := func(path string) error {
+		protected, err := resolveDocumentPath(path)
+		if err != nil {
+			return err
+		}
+		for _, candidate := range []string{entry, dst} {
+			if pathContains(protected, candidate) || pathContains(candidate, protected) {
+				return conflictError("output overlaps active configuration, service state or locks; choose another file")
+			}
+		}
+		return nil
+	}
+	for _, path := range []string{config.Path(), config.Path() + ".lock", config.Path() + ".lock.guard", dir} {
+		if err := check(path); err != nil {
+			return err
+		}
+	}
+	// A service record or lock may point to a file outside its directory.
+	entries, err := os.ReadDir(dir)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	for _, child := range entries {
+		if child.Type()&os.ModeSymlink != 0 {
+			if err := check(filepath.Join(dir, child.Name())); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func pathContains(parent, child string) bool {
+	for {
+		if strings.EqualFold(parent, child) {
+			return true
+		}
+		next := filepath.Dir(child)
+		if next == child {
+			return false
+		}
+		child = next
+	}
+}
+
+// Resolve aliases through the deepest existing ancestor without creating any
+// directories. Both the destination and the live store may be new on first use.
+func resolveDocumentPath(path string) (string, error) {
+	current, err := filepath.Abs(path)
+	if err != nil {
+		return "", err
+	}
+	var tail string
+	for {
+		resolved, err := filepath.EvalSymlinks(current)
+		if err == nil {
+			return filepath.Join(resolved, tail), nil
+		}
+		parent := filepath.Dir(current)
+		if !errors.Is(err, os.ErrNotExist) || parent == current {
+			return "", err
+		}
+		tail = filepath.Join(filepath.Base(current), tail)
+		current = parent
+	}
 }
 
 func importConnections(ctx context.Context, args []string, streams IO, opts options) error {
@@ -198,18 +291,16 @@ func importConnections(ctx context.Context, args []string, streams IO, opts opti
 				continue
 			}
 			var serviceConditions []condition
-			if imported.Spec.Driver == sshdriver.ID {
-				if existing == nil {
-					serviceConditions, err = previewNewConnectionService(ctx, imported, target.Path(), opts)
-				} else {
-					serviceConditions, err = previewUpdatedConnectionService(ctx, cloneConnection(*existing), imported, target.Path(), opts)
-				}
-				if err != nil {
-					results = append(results, failedImportItem(name, "service_update_failed", err))
-					continue
-				}
-				sourceConditions = append(sourceConditions, serviceConditions...)
+			if existing == nil || imported.Spec.Driver != sshdriver.ID {
+				serviceConditions, err = previewNewConnectionService(ctx, imported, target.Path(), opts)
+			} else {
+				serviceConditions, err = previewUpdatedConnectionService(ctx, cloneConnection(*existing), imported, target.Path(), opts)
 			}
+			if err != nil {
+				results = append(results, failedImportItem(name, "service_update_failed", err))
+				continue
+			}
+			sourceConditions = append(sourceConditions, serviceConditions...)
 			outcome := "added"
 			if existing != nil {
 				outcome = "updated"
@@ -246,19 +337,17 @@ func importConnections(ctx context.Context, args []string, streams IO, opts opti
 			continue
 		}
 		copy := cloneConnection(imported)
-		mutation := noServiceMutation()
-		if copy.Spec.Driver == sshdriver.ID {
-			if existing == nil {
-				mutation, err = stageNewConnectionService(ctx, copy, target.Path(), opts)
-			} else {
-				mutation, err = stageUpdatedConnectionService(ctx, cloneConnection(*existing), copy, target.Path(), opts, streams)
-			}
-			if err != nil {
-				results = append(results, failedImportItem(name, serviceOperationErrorCode(err, "service_update_failed"), err))
-				continue
-			}
-			sourceConditions = append(sourceConditions, mutation.conditions...)
+		var mutation stagedServiceMutation
+		if existing == nil || copy.Spec.Driver != sshdriver.ID {
+			mutation, err = stageUnboundConnectionService(ctx, copy, existing, target.Path(), opts)
+		} else {
+			mutation, err = stageUpdatedConnectionService(ctx, cloneConnection(*existing), copy, target.Path(), opts, streams)
 		}
+		if err != nil {
+			results = append(results, failedImportItem(name, serviceOperationErrorCode(err, "service_update_failed"), err))
+			continue
+		}
+		sourceConditions = append(sourceConditions, mutation.conditions...)
 		applyErr := target.Update(ctx, func(current *configstore.Document) error {
 			currentIndex, currentExisting := configstore.Find(current, name)
 			if existing == nil {

@@ -7,7 +7,9 @@ import (
 	"io"
 	"sort"
 
+	"github.com/tunlite/tunlite/internal/configstore"
 	"github.com/tunlite/tunlite/internal/core"
+	sshdriver "github.com/tunlite/tunlite/internal/drivers/ssh"
 	"github.com/tunlite/tunlite/internal/service"
 )
 
@@ -31,7 +33,29 @@ func noServiceMutation() stagedServiceMutation {
 	}
 }
 
+func checkUnboundName(records *service.Store, name string) error {
+	if records.RunActive(name) {
+		return stateConflictError("connection is already running in the foreground")
+	}
+	if _, exists, err := records.Load(name); err != nil {
+		return err
+	} else if exists {
+		return conflictError(fmt.Sprintf("native service state for %q already exists", name))
+	}
+	return nil
+}
+
 func previewNewConnectionService(ctx context.Context, connection core.Connection, declarationPath string, opts options) ([]condition, error) {
+	records, err := serviceRecordStore()
+	if err != nil {
+		return nil, err
+	}
+	if err := checkUnboundName(records, connection.Metadata.Name); err != nil {
+		return nil, err
+	}
+	if connection.Spec.Driver != sshdriver.ID {
+		return nil, nil
+	}
 	adapter, err := opts.newServiceAdapter()
 	if err != nil {
 		return []condition{{
@@ -49,18 +73,6 @@ func previewNewConnectionService(ctx context.Context, connection core.Connection
 			Message: "the user service domain is unavailable; this connection can only use `tunlite run` in the current session",
 			Actions: []core.Action{},
 		}}, nil
-	}
-	records, err := serviceRecordStore()
-	if err != nil {
-		return nil, err
-	}
-	if records.RunActive(connection.Metadata.Name) {
-		return nil, stateConflictError("connection is already running in the foreground")
-	}
-	if record, exists, err := records.Load(connection.Metadata.Name); err != nil {
-		return nil, err
-	} else if exists {
-		return nil, conflictError(fmt.Sprintf("native service state for %q already exists at %s", connection.Metadata.Name, record.ArtifactPath))
 	}
 	artifact, err := buildServiceArtifact(ctx, adapter, connection)
 	if err != nil {
@@ -139,6 +151,9 @@ func previewRenamedConnectionService(oldName, newName, declarationPath string, o
 	if records.RunActive(oldName) {
 		return stateConflictError("connection is running in the foreground; stop that run before renaming it")
 	}
+	if err := checkUnboundName(records, newName); err != nil {
+		return err
+	}
 	record, exists, err := records.Load(oldName)
 	if err != nil || !exists {
 		return err
@@ -153,37 +168,30 @@ func previewRenamedConnectionService(oldName, newName, declarationPath string, o
 	if err := ensureRecordScopeSupported(adapter, record); err != nil {
 		return err
 	}
-	if _, exists, err := records.Load(newName); err != nil {
+
+	return nil
+}
+
+// Check under the connection lock, before touching the native manager. The
+// commit-time check is still needed for writes racing with the staged change.
+// A nil expected value means that the name must still be available.
+func recheckDeclaration(path, name string, expected *core.Connection) error {
+	doc, err := configstore.New(path).Load()
+	if err != nil {
 		return err
-	} else if exists {
-		return conflictError(fmt.Sprintf("native service state for %q already exists", newName))
+	}
+	_, current := configstore.Find(&doc, name)
+	if (current == nil) != (expected == nil) || (current != nil && !connectionsEqual(*current, *expected)) {
+		return classifyConcurrentChange(configstore.ErrChanged)
 	}
 	return nil
 }
 
 func stageNewConnectionService(ctx context.Context, connection core.Connection, declarationPath string, opts options) (stagedServiceMutation, error) {
-	adapter, err := opts.newServiceAdapter()
-	if err != nil {
-		mutation := noServiceMutation()
-		mutation.conditions = []condition{{
-			Code: "foreground_only", Severity: "warning", Connection: connection.Metadata.Name,
-			Message: "no supported native service manager is available; this connection can only use `tunlite run`",
-			Actions: []core.Action{},
-		}}
-		return mutation, nil
-	}
-	if !service.SupportsScope(adapter, service.ScopeUser) {
-		if err := unboundNativeIdentityConflict(ctx, adapter, adapter.Target(connection.Metadata.Name)); err != nil {
-			return stagedServiceMutation{}, err
-		}
-		mutation := noServiceMutation()
-		mutation.conditions = []condition{{
-			Code: "foreground_only", Severity: "warning", Connection: connection.Metadata.Name,
-			Message: "the user service domain is unavailable; this connection can only use `tunlite run` in the current session",
-			Actions: []core.Action{},
-		}}
-		return mutation, nil
-	}
+	return stageUnboundConnectionService(ctx, connection, nil, declarationPath, opts)
+}
+
+func stageUnboundConnectionService(ctx context.Context, connection core.Connection, expected *core.Connection, declarationPath string, opts options) (stagedServiceMutation, error) {
 	records, err := serviceRecordStore()
 	if err != nil {
 		return stagedServiceMutation{}, err
@@ -196,13 +204,42 @@ func stageNewConnectionService(ctx context.Context, connection core.Connection, 
 		release()
 		return stagedServiceMutation{}, err
 	}
-	if records.RunActive(connection.Metadata.Name) {
-		return fail(stateConflictError("connection is already running in the foreground"))
-	}
-	if record, exists, err := records.Load(connection.Metadata.Name); err != nil {
+	if err := recheckDeclaration(declarationPath, connection.Metadata.Name, expected); err != nil {
 		return fail(err)
-	} else if exists {
-		return fail(conflictError(fmt.Sprintf("native service state for %q already exists at %s", connection.Metadata.Name, record.ArtifactPath)))
+	}
+	if err := checkUnboundName(records, connection.Metadata.Name); err != nil {
+		return fail(err)
+	}
+	// Unknown drivers are portable declarations only. Keep the name lock
+	// through the declaration commit without touching the service manager.
+	if connection.Spec.Driver != sshdriver.ID {
+		mutation := noServiceMutation()
+		mutation.finish = release
+		return mutation, nil
+	}
+	adapter, err := opts.newServiceAdapter()
+	if err != nil {
+		mutation := noServiceMutation()
+		mutation.finish = release
+		mutation.conditions = []condition{{
+			Code: "foreground_only", Severity: "warning", Connection: connection.Metadata.Name,
+			Message: "no supported native service manager is available; this connection can only use `tunlite run`",
+			Actions: []core.Action{},
+		}}
+		return mutation, nil
+	}
+	if !service.SupportsScope(adapter, service.ScopeUser) {
+		if err := unboundNativeIdentityConflict(ctx, adapter, adapter.Target(connection.Metadata.Name)); err != nil {
+			return fail(err)
+		}
+		mutation := noServiceMutation()
+		mutation.finish = release
+		mutation.conditions = []condition{{
+			Code: "foreground_only", Severity: "warning", Connection: connection.Metadata.Name,
+			Message: "the user service domain is unavailable; this connection can only use `tunlite run` in the current session",
+			Actions: []core.Action{},
+		}}
+		return mutation, nil
 	}
 	artifact, err := buildServiceArtifact(ctx, adapter, connection)
 	if err != nil {
@@ -263,6 +300,9 @@ func stageUpdatedConnectionService(ctx context.Context, before, after core.Conne
 		release()
 		return stagedServiceMutation{}, err
 	}
+	if err := recheckDeclaration(declarationPath, before.Metadata.Name, &before); err != nil {
+		return fail(err)
+	}
 	if records.RunActive(before.Metadata.Name) {
 		return fail(stateConflictError("connection is running in the foreground; stop that run before changing its configuration"))
 	}
@@ -272,7 +312,7 @@ func stageUpdatedConnectionService(ctx context.Context, before, after core.Conne
 	}
 	if !exists {
 		release()
-		return stageNewConnectionService(ctx, after, declarationPath, opts)
+		return stageUnboundConnectionService(ctx, after, &before, declarationPath, opts)
 	}
 	if err := ensureDeclarationOwner(record, declarationPath); err != nil {
 		return fail(err)
@@ -459,6 +499,9 @@ func stageRemovedConnectionService(ctx context.Context, connection core.Connecti
 		release()
 		return stagedServiceMutation{}, err
 	}
+	if err := recheckDeclaration(declarationPath, connection.Metadata.Name, &connection); err != nil {
+		return fail(err)
+	}
 	if records.RunActive(connection.Metadata.Name) {
 		return fail(stateConflictError("connection is running in the foreground; stop that run before removing it"))
 	}
@@ -619,7 +662,8 @@ func checkConnectionRemovable(ctx context.Context, connection core.Connection, d
 	return nil
 }
 
-func stageRenamedConnectionService(ctx context.Context, oldName, newName, declarationPath string, opts options) (stagedServiceMutation, error) {
+func stageRenamedConnectionService(ctx context.Context, before core.Connection, newName, declarationPath string, opts options) (stagedServiceMutation, error) {
+	oldName := before.Metadata.Name
 	if oldName == newName {
 		return noServiceMutation(), nil
 	}
@@ -649,8 +693,17 @@ func stageRenamedConnectionService(ctx context.Context, oldName, newName, declar
 		release()
 		return stagedServiceMutation{}, err
 	}
+	if err := recheckDeclaration(declarationPath, oldName, &before); err != nil {
+		return fail(err)
+	}
+	if err := recheckDeclaration(declarationPath, newName, nil); err != nil {
+		return fail(err)
+	}
 	if records.RunActive(oldName) {
 		return fail(stateConflictError("connection is running in the foreground; stop that run before renaming it"))
+	}
+	if err := checkUnboundName(records, newName); err != nil {
+		return fail(err)
 	}
 	record, exists, err := records.Load(oldName)
 	if err != nil {
@@ -671,11 +724,7 @@ func stageRenamedConnectionService(ctx context.Context, oldName, newName, declar
 	if err := ensureRecordScopeSupported(adapter, record); err != nil {
 		return fail(err)
 	}
-	if _, exists, err := records.Load(newName); err != nil {
-		return fail(err)
-	} else if exists {
-		return fail(conflictError(fmt.Sprintf("native service state for %q already exists", newName)))
-	}
+
 	oldRecord := record
 	newRecord := record
 	newRecord.Connection = newName

@@ -3177,7 +3177,11 @@ func TestRenameBindingRollbackRestoresOriginalRecord(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mutation, err := stageRenamedConnectionService(context.Background(), "old", "new", config.Path(), options{
+	doc, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	mutation, err := stageRenamedConnectionService(context.Background(), doc.Items[0], "new", config.Path(), options{
 		serviceAdapter: func() (service.Adapter, error) { return adapter, nil },
 	})
 	if err != nil {

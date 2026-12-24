@@ -499,7 +499,7 @@ temporary 的 start/stop、user persistent 的 disable 和任何 Scope 的 resta
 | CLI `restart db` | 否 | 完整命令已表达对象和动作，重复确认破坏脚本。 |
 | CLI `remove db` | 否，但必须先证明 stopped | 显式名称 + 状态门足够；提供 dry-run。 |
 | `resolve --use ...` | 否 | 方向已显式，不应再问同一问题。 |
-| `import --force` / `export --force` | 否 | force 本身是显式覆盖意图。 |
+| `import --force` / `export --force` | 否 | force 本身是显式覆盖意图。`export` 与 `schema` 即使指定 `--force` 也不得写入活动配置、其锁文件或服务状态目录。预演使用相同的目标检查。 |
 | system scope sudo | 不是产品确认 | sudo 只验证权限；动作摘要必须在授权前展示。 |
 
 所有**产品二次确认**仅接受明确 `y/Y`；其他键取消。这里不包括 sudo 自己的密码输入或系统

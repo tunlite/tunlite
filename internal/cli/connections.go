@@ -477,7 +477,7 @@ func rename(ctx context.Context, args []string, streams IO, opts options) error 
 		return err
 	}
 	renderCommandProgress(streams, opts, []string{"rename", oldName, newName})
-	mutation, err := stageRenamedConnectionService(ctx, oldName, newName, store.Path(), opts)
+	mutation, err := stageRenamedConnectionService(ctx, before, newName, store.Path(), opts)
 	if err != nil {
 		return err
 	}

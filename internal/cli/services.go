@@ -305,6 +305,15 @@ func serviceCommand(ctx context.Context, command string, args []string, streams 
 			completeProgress("failed")
 			continue
 		}
+		// A selected name may now belong to a different group or target.
+		// Monitor confirmations additionally validate the service identity below.
+		if !connectionsEqual(connection, *current) {
+			release()
+			results = append(results, failedServiceItem(connection.Metadata.Name, "confirmation_changed",
+				errors.New("connection changed after selection; inspect the latest declaration and retry"), "low", nil))
+			completeProgress("failed")
+			continue
+		}
 		connection = cloneConnection(*current)
 		if opts.monitorTarget != nil {
 			// A refresh or another CLI can change the binding while the prompt
@@ -554,11 +563,19 @@ func serviceDependencies(opts options) (service.Adapter, *service.Store, *config
 }
 
 func serviceRecordStore() (*service.Store, error) {
-	stateDir, err := appPaths.StateDir()
+	dir, err := serviceRecordDirectory()
 	if err != nil {
 		return nil, err
 	}
-	return service.NewStore(filepath.Join(stateDir, "services")), nil
+	return service.NewStore(dir), nil
+}
+
+func serviceRecordDirectory() (string, error) {
+	stateDir, err := appPaths.StateDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(stateDir, "services"), nil
 }
 
 func selectServiceConnections(document configstore.Document, selection serviceSelection, defaultAll bool) ([]core.Connection, error) {
@@ -628,6 +645,9 @@ func ensureRecordScopeSupported(adapter service.Adapter, record service.Record) 
 	scope := service.NormalizeScope(record.Scope)
 	if !service.SupportsScope(adapter, scope) {
 		return &service.UnsupportedScopeError{Adapter: adapter.Name(), Scope: scope}
+	}
+	if record.Adapter != adapter.Name() {
+		return stateConflictError(fmt.Sprintf("service record uses adapter %q, current adapter is %q", record.Adapter, adapter.Name()))
 	}
 	return nil
 }

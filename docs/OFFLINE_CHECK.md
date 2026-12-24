@@ -36,6 +36,20 @@ OpenSSH 服务与 HTTP 目标。它会创建测试用用户服务，验证三种
 自动恢复和清理，故障注入仅终止测试进程。无需替换现有 CLI 或重启机器。
 请等待脚本退出，避免强制中断。失败后先检查终端输出和残留测试服务，勿批量删除服务。
 
+### 跨版本补测
+
+在同一账号下准备已验证校验和与构建证明的上一公开 Go 版可执行文件，使用绝对路径。
+Linux 先执行 `journalctl --user -n 0 --no-pager`，确认当前用户可以读取日志。
+若读取失败，请换用具备用户日志访问权限的普通验收账号。不要以 root 运行整套验收。
+
+```sh
+TUNLITE_PREVIOUS_BINARY=/absolute/path/to/previous/tunlite sh scripts/test-offline.sh
+```
+
+脚本只替换和删除临时副本。确认报告包含 `TestReleaseBinaryUpgradeKeepsNativeSSH=PASS`。
+未指定历史程序时只执行常规验收，不能将其计作跨版本通过。历史程序由验收者单独准备，
+不随离线包分发。另行记录其版本和归档摘要。
+
 ## 仅 macOS 的管理员验收
 
 用户验收通过后，在同一目录下用具备管理员权限的普通账号运行，需要 Python 3。

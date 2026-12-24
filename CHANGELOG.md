@@ -23,6 +23,13 @@ release process.
 
 ### Fixed
 
+- Reject ambiguous JSON keys and incompatible service records before mutation.
+  Keep unsupported embedded service plans out of native service management.
+- Recheck declarations and reserved names before running, changing or handing
+  over a service. Skip stale batch targets and report their failure.
+- Protect active configuration, its locks and the service state directory
+  from `export` and `schema` file output, including with `--force`.
+
 - Reject a mismatched binary version or a missing stable Skill before
   replacing an existing installation.
 - Correct Chinese dry-run wording and isolate locale-dependent CLI tests.

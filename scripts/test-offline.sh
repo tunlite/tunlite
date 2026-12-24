@@ -62,6 +62,17 @@ if [ "$mode" = system ]; then
   exit 0
 fi
 
+stage=upgrade-input
+if [ "${TUNLITE_REAL_UPGRADE_E2E:-}" = 1 ] || [ -n "${TUNLITE_PREVIOUS_BINARY:-}" ]; then
+  case "${TUNLITE_PREVIOUS_BINARY:-}" in
+    /*) [ -f "$TUNLITE_PREVIOUS_BINARY" ] && [ -x "$TUNLITE_PREVIOUS_BINARY" ] ||
+          fail 'TUNLITE_PREVIOUS_BINARY must be an executable file' ;;
+    *) fail 'set TUNLITE_PREVIOUS_BINARY to the absolute path of the verified previous release' ;;
+  esac
+else
+  printf 'upgrade=NOT_REQUESTED\n' >>"$summary"
+fi
+
 stage=verify
 scripts/verify-release.sh "$version" dist
 printf 'verify=PASS\n' >>"$summary"
@@ -88,5 +99,18 @@ run_test() {
   fi
 }
 
+# A failed journal read can look like a provider timeout after repeated polls.
+# Check access as this user without requesting elevated privileges.
+if [ "$(uname -s)" = Linux ]; then
+  stage=user-journal
+  journalctl --user -n 0 --no-pager >/dev/null ||
+    fail 'cannot read the user journal. Check journalctl --user -n 0 --no-pager as this login user before retrying'
+  printf 'user-journal=PASS\n' >>"$summary"
+fi
 run_test service TestRealNativeServiceLifecycle
 run_test cli TestReleaseBinaryRealOpenSSHNativeServiceTraffic
+
+if [ -n "${TUNLITE_PREVIOUS_BINARY:-}" ]; then
+  export TUNLITE_REAL_UPGRADE_E2E=1
+  run_test cli TestReleaseBinaryUpgradeKeepsNativeSSH
+fi

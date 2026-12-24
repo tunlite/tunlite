@@ -52,6 +52,9 @@ func schema(args []string, streams IO, opts options) error {
 		if err != nil {
 			return err
 		}
+		if err := checkDocumentDestination(opts, absolute); err != nil {
+			return err
+		}
 		if opts.DryRun {
 			return renderSchemaWrite(streams, opts, "planned", name, absolute)
 		}
