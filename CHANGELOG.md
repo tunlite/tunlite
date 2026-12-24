@@ -9,6 +9,31 @@ release process.
 > tunlite debuted publicly at **0.9.0**. Earlier `0.x` releases were a private
 > prototype and are not part of this public history.
 
+## [Unreleased]
+
+### Changed
+
+- Shorter first-run help, next steps after adding a connection, and clearer
+  guidance for SSH configuration and background service commands.
+- Explain the limits of SSH authentication and local TCP probes when
+  reporting startup and connection status.
+- Document [upgrading from 0.x and rolling back](docs/UPGRADE.md).
+- Exercise preview and stable installation in CI, including the matching
+  Agent Skill. See the [draft 1.0.0 release notes](docs/release-notes/1.0.0.md).
+
+### Fixed
+
+- Reject ambiguous JSON keys and incompatible service records before mutation.
+  Keep unsupported embedded service plans out of native service management.
+- Recheck declarations and reserved names before running, changing or handing
+  over a service. Skip stale batch targets and report their failure.
+- Protect active configuration, its locks and the service state directory
+  from `export` and `schema` file output, including with `--force`.
+
+- Reject a mismatched binary version or a missing stable Skill before
+  replacing an existing installation.
+- Correct Chinese dry-run wording and isolate locale-dependent CLI tests.
+
 ## [1.0.0-preview.1] - 2026-11-06
 
 This preview replaces the Node.js runtime with a single Go binary while keeping SSH

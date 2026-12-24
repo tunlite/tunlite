@@ -96,6 +96,9 @@ func manageConnection(ctx context.Context, args []string, streams IO, opts optio
 	if _, existing := configstore.Find(&document, name); existing != nil {
 		return conflictError(fmt.Sprintf("a connection named %q already exists", name))
 	}
+	if err := checkUnboundName(records, name); err != nil {
+		return err
+	}
 	if bound, exists, err := records.FindBinding(candidate.Reference, name); err != nil {
 		return err
 	} else if exists {
@@ -117,10 +120,8 @@ func manageConnection(ctx context.Context, args []string, streams IO, opts optio
 		return err
 	}
 	defer releaseBindings()
-	if _, exists, err := records.Load(name); err != nil {
+	if err := checkUnboundName(records, name); err != nil {
 		return err
-	} else if exists {
-		return conflictError(fmt.Sprintf("service state for %q already exists", name))
 	}
 	if bound, exists, err := records.FindBinding(candidate.Reference, name); err != nil {
 		return err
@@ -151,6 +152,9 @@ func manageConnection(ctx context.Context, args []string, streams IO, opts optio
 		ArtifactPath: candidate.Reference.ArtifactPath, UnitName: candidate.Reference.UnitName,
 		LogPaths: append([]string(nil), candidate.Reference.LogPaths...), PlanDigest: digest,
 		BaselineDigest: service.ContentDigest(candidate.Observation.Artifact), DeclarationPath: config.Path(), Origin: "system",
+	}
+	if err := recheckDeclaration(config.Path(), name, nil); err != nil {
+		return err
 	}
 	if err := records.Write(ctx, record); err != nil {
 		return err
@@ -405,7 +409,7 @@ func resolveConnection(ctx context.Context, args []string, streams IO, opts opti
 		}
 		if service.NormalizeScope(record.Scope) == service.ScopeSystem && record.Mode == service.ModeStopped && before.Installed {
 			if !opts.NonInteractive {
-				if err := opts.privilegeAuthorizer.Validate(ctx, streams, opts.Language, privilegeRequest{connections: 1}); err != nil {
+				if err := opts.validatePrivilege(ctx, streams, privilegeRequest{connections: 1}); err != nil {
 					return err
 				}
 			}
@@ -445,7 +449,7 @@ func resolveConnection(ctx context.Context, args []string, streams IO, opts opti
 			}
 			renderSystemDefinitionProgress(streams, opts, name, "authorize")
 			if !opts.NonInteractive {
-				if err := opts.privilegeAuthorizer.Validate(ctx, streams, opts.Language, privilegeRequest{connections: 1}); err != nil {
+				if err := opts.validatePrivilege(ctx, streams, privilegeRequest{connections: 1}); err != nil {
 					return err
 				}
 			}

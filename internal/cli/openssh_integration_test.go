@@ -31,7 +31,7 @@ func TestRealOpenSSHAllForwardTypes(t *testing.T) {
 	}
 	sshPath, err := exec.LookPath("ssh")
 	if err != nil {
-		t.Skip("OpenSSH client is not installed")
+		t.Fatalf("real OpenSSH test requires ssh: %v", err)
 	}
 	server := startRealSSHD(t)
 	temp := t.TempDir()
@@ -90,7 +90,7 @@ func TestRealOpenSSHParsesCanonicalIPv6Argv(t *testing.T) {
 	}
 	sshPath, err := exec.LookPath("ssh")
 	if err != nil {
-		t.Skip("OpenSSH client is not installed")
+		t.Fatalf("real OpenSSH test requires ssh: %v", err)
 	}
 	output, err := exec.Command(sshPath, "-G", "-F", "none", "-p", "2200", "--", "ops@2001:db8::10").CombinedOutput()
 	if err != nil {
@@ -117,7 +117,7 @@ func TestReleaseBinaryRealOpenSSHNativeServiceTraffic(t *testing.T) {
 		t.Skip("set TUNLITE_REAL_RELEASE_E2E=1 and TUNLITE_RELEASE_BINARY to run the release/native-service E2E")
 	}
 	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
-		t.Skip("native services are unavailable on this platform")
+		t.Fatalf("native release E2E requires macOS or Linux, got %s", runtime.GOOS)
 	}
 	releaseBinary := os.Getenv("TUNLITE_RELEASE_BINARY")
 	if releaseBinary == "" || !filepath.IsAbs(releaseBinary) {
@@ -128,7 +128,7 @@ func TestReleaseBinaryRealOpenSSHNativeServiceTraffic(t *testing.T) {
 	}
 	sshPath, err := exec.LookPath("ssh")
 	if err != nil {
-		t.Skip("OpenSSH client is not installed")
+		t.Fatalf("real OpenSSH test requires ssh: %v", err)
 	}
 	server := startRealSSHD(t)
 	root := t.TempDir()
@@ -151,7 +151,8 @@ func TestReleaseBinaryRealOpenSSHNativeServiceTraffic(t *testing.T) {
 	localPort := reserveTCPPort(t)
 	remotePort := reserveTCPPort(t)
 	socksPort := reserveTCPPort(t)
-	name := "it-release-e2e"
+	name := fmt.Sprintf("it-release-e2e-%d-%d", os.Getpid(), time.Now().UnixMilli())
+	t.Logf("isolated release E2E service: %s", name)
 	assertReleaseServiceNameAvailable(t, name)
 
 	invokeReleaseBinary(t, releaseBinary,
@@ -172,6 +173,15 @@ func TestReleaseBinaryRealOpenSSHNativeServiceTraffic(t *testing.T) {
 	assertReleaseServiceState(t, background, service.ModeBackground, service.ProcessRunning)
 	verifyReleaseTraffic(t, releaseBinary, name, localPort, remotePort, socksPort, targetHost, targetPortText, marker)
 
+	firstPID := releaseServicePID(t, background)
+	observedPIDs[firstPID] = struct{}{}
+	invokeReleaseBinary(t, releaseBinary, "stop", name, "--json", "--non-interactive")
+	assertReleaseServiceState(t, releaseServiceState(t, releaseBinary, name), service.ModeStopped, service.ProcessInactive)
+
+	invokeReleaseBinary(t, releaseBinary, "start", name, "--json", "--non-interactive")
+	background = waitForReleaseServiceHealthy(t, releaseBinary, name, firstPID, 20*time.Second)
+	assertReleaseServiceState(t, background, service.ModeBackground, service.ProcessRunning)
+	verifyReleaseTraffic(t, releaseBinary, name, localPort, remotePort, socksPort, targetHost, targetPortText, marker)
 	backgroundPID := releaseServicePID(t, background)
 	observedPIDs[backgroundPID] = struct{}{}
 	invokeReleaseBinary(t, releaseBinary, "enable", name, "--json", "--non-interactive")
@@ -194,8 +204,15 @@ func TestReleaseBinaryRealOpenSSHNativeServiceTraffic(t *testing.T) {
 	// second bounded window for launchd to spawn and SSH to establish every
 	// forward; a timeout equal to the throttle is inherently racy.
 	restarted := waitForReleaseServiceRestart(t, releaseBinary, name, backgroundPID, 20*time.Second)
-	observedPIDs[releaseServicePID(t, restarted)] = struct{}{}
+	recoveredPID := releaseServicePID(t, restarted)
+	observedPIDs[recoveredPID] = struct{}{}
 	assertReleaseServiceState(t, restarted, service.ModePersistent, service.ProcessRunning)
+	verifyReleaseTraffic(t, releaseBinary, name, localPort, remotePort, socksPort, targetHost, targetPortText, marker)
+
+	invokeReleaseBinary(t, releaseBinary, "restart", name, "--json", "--non-interactive")
+	manual := waitForReleaseServiceRestart(t, releaseBinary, name, recoveredPID, 20*time.Second)
+	observedPIDs[releaseServicePID(t, manual)] = struct{}{}
+	assertReleaseServiceState(t, manual, service.ModePersistent, service.ProcessRunning)
 	verifyReleaseTraffic(t, releaseBinary, name, localPort, remotePort, socksPort, targetHost, targetPortText, marker)
 
 	invokeReleaseBinary(t, releaseBinary, "disable", name, "--json", "--non-interactive")
@@ -217,13 +234,13 @@ func startRealSSHD(t *testing.T) realSSHD {
 	sshdPath, err := exec.LookPath("sshd")
 	if err != nil {
 		if _, statErr := os.Stat("/usr/sbin/sshd"); statErr != nil {
-			t.Skip("OpenSSH server is not installed")
+			t.Fatalf("real OpenSSH test requires sshd: %v (fallback: %v)", err, statErr)
 		}
 		sshdPath = "/usr/sbin/sshd"
 	}
 	keygenPath, err := exec.LookPath("ssh-keygen")
 	if err != nil {
-		t.Skip("ssh-keygen is not installed")
+		t.Fatalf("real OpenSSH test requires ssh-keygen: %v", err)
 	}
 	current, err := user.Current()
 	if err != nil {

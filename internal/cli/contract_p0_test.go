@@ -67,6 +67,7 @@ func TestDocumentDryRunRequiresARealOutputFile(t *testing.T) {
 }
 
 func TestGlobalOptionsStopAtDoubleDashAndRejectRepeatedLanguage(t *testing.T) {
+	t.Setenv("TUNLITE_LANG", "en")
 	cleaned, opts, err := extractGlobalOptions([]string{"add", "db", "--json", "--json", "--", "--dry-run", "--lang", "zh-CN"})
 	if err != nil {
 		t.Fatal(err)
@@ -203,6 +204,7 @@ func TestCapabilitiesNamesExitCodeFourAsInteractionRequired(t *testing.T) {
 }
 
 func TestConnectionMutationsReportProgressOnlyAfterValidation(t *testing.T) {
+	t.Setenv("TUNLITE_LANG", "en")
 	home := t.TempDir()
 	t.Setenv("TUNLITE_HOME", home)
 	setTestSSH(t)
@@ -259,6 +261,7 @@ func TestConnectionMutationsReportProgressOnlyAfterValidation(t *testing.T) {
 }
 
 func TestSetAndUnmanageHelpExplainDestructiveSemantics(t *testing.T) {
+	t.Setenv("TUNLITE_LANG", "en")
 	tests := []struct {
 		args []string
 		want []string
@@ -305,6 +308,7 @@ func TestChineseDoctorAndUnmanageHumanOutputIsActionable(t *testing.T) {
 }
 
 func TestRenamePublishesPreservedNativeIdentity(t *testing.T) {
+	t.Setenv("TUNLITE_LANG", "en")
 	home := t.TempDir()
 	t.Setenv("TUNLITE_HOME", home)
 	setTestSSH(t)
@@ -362,6 +366,7 @@ func TestRenamePublishesPreservedNativeIdentity(t *testing.T) {
 }
 
 func TestStatusReportsProgressAfterSelectionAndKeepsJSONClean(t *testing.T) {
+	t.Setenv("TUNLITE_LANG", "en")
 	home := t.TempDir()
 	t.Setenv("TUNLITE_HOME", home)
 	setTestSSH(t)

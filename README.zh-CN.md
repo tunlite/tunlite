@@ -14,6 +14,8 @@ Tunlite 把 OpenSSH 端口转发变成有名字的 Connection，可以在前台�
 v1 预览版是单文件 Go 二进制。系统中没有管理全部连接的中心常驻进程：每个持久
 Connection 直接属于 systemd 或 launchd，一条连接失败不会拖垮其他连接。
 
+从 Node.js 0.10.3 升级时，请保留旧版。迁移命令见[升级与回退指南](https://github.com/tunlite/tunlite/blob/main/docs/UPGRADE.md)。
+
 ## 安装预览版
 
 运行时唯一前提是系统 `ssh`。macOS 推荐使用
@@ -91,33 +93,31 @@ Tunlite 时，请让 Agent 安装官方
 
 ## 快速开始
 
+用真实主机名替换 app01。Tunlite 使用 `ssh -F none`，不会读取 SSH Config 别名。
+先用系统 OpenSSH 配好密钥并核对主机指纹。
+
 ```bash
-# 使用熟悉的 OpenSSH 语法声明本地、远端或 SOCKS 转发。
-tunlite add db -L 5432:localhost:5432 deploy@app01
-tunlite add preview -R 9000:localhost:3000 deploy@app01
-tunlite add socks -D 1080 deploy@app01
-
-# 在当前终端前台运行。
-tunlite run db
-
-# 只在本次登录期间后台运行，并在失败后自动恢复。
-tunlite start db
-tunlite stop db
-
-# 跨登录长期运行，并立即启动。
+tunlite add db -L 15432:localhost:5432 deploy@app01
+tunlite check db
 tunlite enable db
 tunlite status db
-tunlite logs db --lines 100
+```
 
-# macOS 可显式迁移为系统范围，不依赖用户登录；该操作需要管理员授权。
-tunlite enable db --scope system
+用数据库客户端连接 `127.0.0.1:15432` 验证真实请求。check 检查 SSH 认证，
+本地 TCP 探测只确认监听端口可连接。反向转发请从远端测试。
+如需停止并关闭自动启动，执行 `tunlite disable db`。
 
-# 认证尚未配置时，使用系统 OpenSSH 工具完成密钥配置，再检查连接。
-tunlite check db
+| 从停止状态选择运行方式 | 启动 | 停止 |
+|---|---|---|
+| 当前终端 | `tunlite run db` | Ctrl+C |
+| 本次登录后台运行 | `tunlite start db` | `tunlite stop db` |
+| 立即运行并自动启动 | `tunlite enable db` | `tunlite disable db` |
 
-# 异常漂移必须明确选择事实来源。
-tunlite resolve db --use tunlite --dry-run
-tunlite resolve db --use system
+用 `tunlite logs db --lines 100` 排查问题，`tunlite help` 查看全部命令。
+
+```bash
+tunlite add preview -R 9000:localhost:3000 deploy@app01
+tunlite add socks -D 1080 deploy@app01
 ```
 
 SSH 永久作为默认 Driver，通常不必写 `--driver ssh`。非默认端口使用 `-p`，私钥使用
@@ -226,8 +226,9 @@ V1 配置写入 `~/.config/tunlite/connections.json`。`import` 只接受文档�
 校验、LaunchAgent Release E2E，以及隔离 LaunchDaemon 的
 USER→SYSTEM→USER→SYSTEM、真实 `-L` 流量、system `set`、无 sudo restart、
 disable/remove 与精确清理；Ubuntu 24.04 PID 1 systemd Docker E2E 也已通过。
-Apple Silicon 真机和非容器 Linux 主机仍未验证，它们是稳定 `v1.0.0` 而非 Preview.1
-之前的硬门禁。
+2026-12-18，[Apple M6 真机](validation/results/v1-m6-2026-12-18.md)通过用户级和管理员级离线验收，
+覆盖真实 SSH 流量、双向迁移与清理。[OpenCloudOS 9.4 x64 KVM](validation/results/v1-linux-kvm-2026-12-18.md)
+通过了非容器用户服务和流量测试，Linux 物理机尚未验证。
 
 [产品设计](docs/PROJECT_DIRECTION.md)和[架构设计](docs/ARCHITECTURE.md)是 v1 以及后续
 工作的两份并列主文档。

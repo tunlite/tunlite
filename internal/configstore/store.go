@@ -14,6 +14,7 @@ import (
 
 	"github.com/tunlite/tunlite/internal/core"
 	"github.com/tunlite/tunlite/internal/filelock"
+	"github.com/tunlite/tunlite/internal/strictjson"
 )
 
 const Kind = "ConnectionList"
@@ -30,6 +31,26 @@ type Document struct {
 }
 
 func (d *Document) UnmarshalJSON(raw []byte) error {
+	if err := strictjson.ValidateKeys(raw); err != nil {
+		return err
+	}
+	// Probe the exact wire key before interpreting any version-specific fields.
+	var envelope map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &envelope); err != nil {
+		return err
+	}
+	encoded, ok := envelope["configVersion"]
+	if !ok {
+		return errors.New("missing configVersion at document root")
+	}
+	var version *int
+	if err := json.Unmarshal(encoded, &version); err != nil || version == nil {
+		return errors.New("configVersion must be an integer")
+	}
+	if *version != core.ConfigVersion {
+		return &UnsupportedConfigVersionError{Found: *version}
+	}
+
 	var value struct {
 		ConfigVersion int               `json:"configVersion"`
 		Kind          string            `json:"kind"`
@@ -59,7 +80,7 @@ type UnsupportedConfigVersionError struct {
 }
 
 func (e *UnsupportedConfigVersionError) Error() string {
-	return fmt.Sprintf("unsupported configVersion %d; use a compatible Tunlite Core", e.Found)
+	return fmt.Sprintf("unsupported configVersion %d; this Tunlite supports %d; upgrade or use a compatible Tunlite version", e.Found, core.ConfigVersion)
 }
 
 type Store struct {
@@ -89,22 +110,8 @@ func (s *Store) loadWithRaw() (Document, []byte, error) {
 	if err != nil {
 		return Document{}, nil, fmt.Errorf("read config %s: %w", s.path, err)
 	}
-	var versionProbe struct {
-		ConfigVersion *int `json:"configVersion"`
-	}
-	if err := json.Unmarshal(raw, &versionProbe); err != nil {
-		return Document{}, raw, fmt.Errorf("decode config %s: %w", s.path, err)
-	}
-	if versionProbe.ConfigVersion != nil && *versionProbe.ConfigVersion != core.ConfigVersion {
-		return Document{}, raw, &UnsupportedConfigVersionError{Found: *versionProbe.ConfigVersion}
-	}
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.DisallowUnknownFields()
 	var document Document
-	if err := decoder.Decode(&document); err != nil {
-		return Document{}, raw, fmt.Errorf("decode config %s: %w", s.path, err)
-	}
-	if err := ensureEOF(decoder); err != nil {
+	if err := json.Unmarshal(raw, &document); err != nil {
 		return Document{}, raw, fmt.Errorf("decode config %s: %w", s.path, err)
 	}
 	if err := validateDocument(document); err != nil {

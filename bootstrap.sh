@@ -136,11 +136,19 @@ main() {
     [ "$skill_mode" = '-rw-r--r--' ] || { echo "tunlite: Skill 归档条目必须是 0644 普通文件" >&2; exit 1; }
     tar -xOzf "${temporary}/${asset}" "$skill_entry" > "$temporary/SKILL.md"
     bundled_skill="yes"
+  elif [ "$version" = v1.0.0 ]; then
+    echo "tunlite: v1.0.0 归档缺少配套 Skill" >&2
+    exit 1
   fi
   [ ! -d "$install_dir/tunlite" ] || { echo "tunlite: 二进制目标是目录" >&2; exit 1; }
   install_temporary="${install_dir}/.tunlite-install-$$"
   install -m 0755 "${temporary}/tunlite" "$install_temporary"
-  "$install_temporary" version
+  installed_version="$("$install_temporary" version)"
+  if [ "$installed_version" != "$plain_version" ]; then
+    echo "tunlite: 二进制版本不匹配，预期 ${plain_version}，实际 $installed_version" >&2
+    exit 1
+  fi
+  echo "$installed_version"
   if [ "$bundled_skill" = yes ]; then
     mkdir -p "$skill_dir"
     [ ! -d "$skill_file" ] || { echo "tunlite: Skill 目标是目录" >&2; exit 1; }

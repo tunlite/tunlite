@@ -26,7 +26,7 @@ const (
 	ProtocolVersion = 1
 )
 
-var Version = "1.0.0-preview.1-dev"
+var Version = "1.0.0-dev"
 
 type IO struct {
 	Out io.Writer
@@ -112,7 +112,7 @@ func runContextWithOptions(ctx context.Context, args []string, streams IO, overr
 	}
 	switch cleaned[0] {
 	case "help", "--help", "-h":
-		err = help(cleaned[1:], streams, opts)
+		err = help(cleaned[1:], streams, opts, cleaned[0] == "help")
 	case "version", "--version", "-v":
 		if len(cleaned) != 1 {
 			err = usageError("usage: tunlite version")
@@ -230,6 +230,10 @@ func runNamed(ctx context.Context, name string, streams IO, opts options) error 
 	}
 	releaseService, err := records.Lock(ctx, name)
 	if err != nil {
+		return err
+	}
+	if err := recheckDeclaration(store.Path(), name, &connection); err != nil {
+		releaseService()
 		return err
 	}
 	if err := ensureForegroundNativeState(ctx, records, connection, opts); err != nil {

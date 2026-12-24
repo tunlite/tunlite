@@ -469,6 +469,7 @@ func TestConnectionCommandsUseOneDriverSelectionContract(t *testing.T) {
 }
 
 func TestHumanListAndStatusAreGroupedByBusinessOwnership(t *testing.T) {
+	t.Setenv("TUNLITE_LANG", "en")
 	home := t.TempDir()
 	t.Setenv("TUNLITE_HOME", home)
 	setTestSSH(t)

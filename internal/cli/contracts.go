@@ -52,6 +52,9 @@ func schema(args []string, streams IO, opts options) error {
 		if err != nil {
 			return err
 		}
+		if err := checkDocumentDestination(opts, absolute); err != nil {
+			return err
+		}
 		if opts.DryRun {
 			return renderSchemaWrite(streams, opts, "planned", name, absolute)
 		}
@@ -238,7 +241,7 @@ func capabilities(args []string, streams IO, opts options) error {
 	return nil
 }
 
-func help(args []string, streams IO, opts options) error {
+func help(args []string, streams IO, opts options, full bool) error {
 	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
 		args = nil
 	}
@@ -256,12 +259,17 @@ func help(args []string, streams IO, opts options) error {
 		fmt.Fprintln(streams.Out)
 		fmt.Fprintln(streams.Out, "用法：tunlite <命令> [选项]")
 		fmt.Fprintln(streams.Out)
-		fmt.Fprintln(streams.Out, "连接管理：add, list, set, rename, remove")
-		fmt.Fprintln(streams.Out, "运行检查：run, check, doctor, monitor")
-		fmt.Fprintln(streams.Out, "后台服务：start, stop, enable, disable, restart, status, logs")
-		fmt.Fprintln(streams.Out, "服务接管：manage, unmanage, resolve")
-		fmt.Fprintln(streams.Out, "声明文件：import, export, validate")
-		fmt.Fprintln(streams.Out, "机器接口：schema, capabilities, version")
+		renderQuickStart(streams, opts)
+		if full {
+			fmt.Fprintln(streams.Out, "连接管理：add, list, set, rename, remove")
+			fmt.Fprintln(streams.Out, "运行检查：run, check, doctor, monitor")
+			fmt.Fprintln(streams.Out, "后台服务：start, stop, enable, disable, restart, status, logs")
+			fmt.Fprintln(streams.Out, "服务接管：manage, unmanage, resolve")
+			fmt.Fprintln(streams.Out, "声明文件：import, export, validate")
+			fmt.Fprintln(streams.Out, "机器接口：schema, capabilities, version")
+		} else {
+			fmt.Fprintln(streams.Out, "使用 status、monitor 或 logs 查看运行情况。执行 tunlite help 查看全部命令。")
+		}
 		fmt.Fprintln(streams.Out, "\n运行方式：")
 		fmt.Fprintln(streams.Out, "  run      在当前终端运行，退出终端即停止")
 		fmt.Fprintln(streams.Out, "  start    在系统后台运行，但不设置自动启动")
@@ -276,12 +284,17 @@ func help(args []string, streams IO, opts options) error {
 	fmt.Fprintln(streams.Out)
 	fmt.Fprintln(streams.Out, "usage: tunlite <command> [options]")
 	fmt.Fprintln(streams.Out)
-	fmt.Fprintln(streams.Out, "connections: add, list, set, rename, remove")
-	fmt.Fprintln(streams.Out, "foreground:  run, check, doctor, monitor")
-	fmt.Fprintln(streams.Out, "services:    start, stop, enable, disable, restart, status, logs")
-	fmt.Fprintln(streams.Out, "ownership:   manage, unmanage, resolve")
-	fmt.Fprintln(streams.Out, "declarations: import, export, validate")
-	fmt.Fprintln(streams.Out, "machine contract: schema, capabilities, version")
+	renderQuickStart(streams, opts)
+	if full {
+		fmt.Fprintln(streams.Out, "connections: add, list, set, rename, remove")
+		fmt.Fprintln(streams.Out, "foreground:  run, check, doctor, monitor")
+		fmt.Fprintln(streams.Out, "services:    start, stop, enable, disable, restart, status, logs")
+		fmt.Fprintln(streams.Out, "ownership:   manage, unmanage, resolve")
+		fmt.Fprintln(streams.Out, "declarations: import, export, validate")
+		fmt.Fprintln(streams.Out, "machine contract: schema, capabilities, version")
+	} else {
+		fmt.Fprintln(streams.Out, "Inspect with tunlite status, monitor or logs. Run tunlite help for all commands.")
+	}
 	fmt.Fprintln(streams.Out, "\nruntime model:")
 	fmt.Fprintln(streams.Out, "  run      current terminal; stops when the terminal exits")
 	fmt.Fprintln(streams.Out, "  start    system background; does not enable autostart")
@@ -291,6 +304,16 @@ func help(args []string, streams IO, opts options) error {
 	fmt.Fprintln(streams.Out, "  restart  restarts without changing autostart")
 	fmt.Fprintln(streams.Out, "\nlanguage: --lang en|zh-CN, or TUNLITE_LANG; defaults to the system locale")
 	return nil
+}
+
+func renderQuickStart(streams IO, opts options) {
+	fmt.Fprintln(streams.Out, localized(opts.Language,
+		"Quick start (replace user@server with your SSH destination)",
+		"快速开始（请将 user@server 换成实际的 SSH 目标）"))
+	fmt.Fprintln(streams.Out, "  tunlite add db -L 5432:localhost:5432 user@server")
+	fmt.Fprintln(streams.Out, "  tunlite enable db")
+	fmt.Fprintln(streams.Out, "  tunlite status db")
+	fmt.Fprintln(streams.Out)
 }
 
 func commandHelp(command string, streams IO, opts options) error {
@@ -309,6 +332,9 @@ func commandHelp(command string, streams IO, opts options) error {
 		usage = "用法：" + strings.TrimPrefix(usage, "usage: ")
 	}
 	fmt.Fprintln(streams.Out, usage)
+	if command == "add" || command == "check" || command == "set" {
+		renderSSHConfigHint(streams, opts)
+	}
 	if command == "enable" {
 		if isChinese(opts.Language) {
 			fmt.Fprintln(streams.Out, "范围：新服务默认 user；已有服务不传 --scope 时保留原范围。system 是否可用以 capabilities 为准。交互终端会在写入前通过 sudo 请求一次管理员授权；--non-interactive 只使用已预置授权。")

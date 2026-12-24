@@ -412,7 +412,7 @@ func renderStatusDetail(row statusRow, color bool, lang language) []string {
 	appendRow(localized(lang, "state", "状态"), style.glyph+" "+style.label, style.color)
 	appendRow(localized(lang, "service", "后台服务"), localizedServiceState(row.state.ServiceState, lang), "")
 	appendRow(localized(lang, "process", "进程"), localizedProcessState(row.state.ProcessState, lang), "")
-	appendRow(localized(lang, "health", "健康检查"), localizedHealth(row.state.Health, lang), "")
+	appendRow(localized(lang, "health", "健康检查"), healthSummary(row.state, lang), "")
 	appendRow(localized(lang, "consistency", "一致性"), localizedConsistency(row.state.ConsistencyState, lang), "")
 	appendRow(localized(lang, "desired mode", "期望运行方式"), localizedMode(row.state.Mode, lang), "")
 	appendRow(localized(lang, "actual mode", "实际运行方式"), localizedMode(statusActualMode(row.state), lang), "")
@@ -522,15 +522,34 @@ func localizedProcessState(value string, lang language) string {
 	}
 }
 
-func localizedHealth(value string, lang language) string {
-	switch value {
-	case service.HealthHealthy:
-		return localized(lang, "healthy", "已验证正常")
-	case service.HealthUnhealthy:
-		return localized(lang, "unhealthy", "验证失败")
-	default:
-		return localized(lang, "unverified", "未验证")
+// Tunlite probes TCP listeners on this machine only. A mixed plan can pass
+// every local probe without providing any evidence about remote listeners.
+func healthSummary(state service.State, lang language) string {
+	var local, remote bool
+	for _, endpoint := range state.Endpoints {
+		switch endpoint.Direction {
+		case "access":
+			local = true
+		case "publish":
+			remote = true
+		}
 	}
+	var checks []string
+	if local {
+		result := localized(lang, "local TCP unverified", "本地 TCP 监听未验证")
+		switch state.Health {
+		case service.HealthHealthy:
+			result = localized(lang, "local TCP reachable", "本地 TCP 监听可达")
+		case service.HealthUnhealthy:
+			result = localized(lang, "local TCP probe failed", "本地 TCP 监听检查失败")
+		}
+		checks = append(checks, result)
+	}
+	if remote {
+		checks = append(checks, localized(lang, "remote listener unverified", "远端监听未验证"))
+	}
+	checks = append(checks, localized(lang, "target unverified", "目标服务未验证"))
+	return strings.Join(checks, " · ")
 }
 
 func localizedConsistency(value string, lang language) string {

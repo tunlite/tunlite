@@ -25,6 +25,11 @@ jobs:
           cache: true
       - run: go test ./...
       - run: go vet ./...
+      - name: Test the standalone Node migration script
+        if: runner.os == 'macOS'
+        run: |
+          go build -ldflags="-X github.com/tunlite/tunlite/internal/cli.Version=1.0.0" -o "$RUNNER_TEMP/tunlite" ./cmd/tunlite
+          python3 scripts/test-migration.py scripts/tunlite-migrate.js "$RUNNER_TEMP/tunlite"
       - name: Stress concurrent config updates on Windows
         if: runner.os == 'Windows'
         run: go test ./internal/configstore -run '^TestStoreSerializesConcurrentUpdates$' -count=100
@@ -69,7 +74,13 @@ jobs:
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.7.0 ./...
 
   package:
-    name: Release package
+    name: Release package · ${{ matrix.version }}
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [v1.0.0-preview.2, v1.0.0]
+    env:
+      PACKAGE_VERSION: ${{ matrix.version }}
     # Universal 2 packaging uses Apple's lipo after cross-compiling both slices.
     runs-on: macos-latest
     timeout-minutes: 10
@@ -79,5 +90,29 @@ jobs:
         with:
           go-version: '1.26.x'
           cache: true
-      - run: scripts/package-release.sh v1.0.0-preview.1
-      - run: scripts/verify-release.sh v1.0.0-preview.1
+      - run: scripts/package-release.sh "$PACKAGE_VERSION"
+      - run: scripts/verify-release.sh "$PACKAGE_VERSION"
+      - run: scripts/test-bootstrap-release.sh "$PACKAGE_VERSION" dist
+      - name: Share verified preview archives with Linux E2E
+        if: matrix.version == 'v1.0.0-preview.2'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: linux-e2e-preview
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 1
+
+  linux-e2e:
+    name: Preview archives · Linux systemd and OpenSSH
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: linux-e2e-preview
+          path: dist
+      - run: scripts/test-linux-docker-e2e.sh v1.0.0-preview.2 dist

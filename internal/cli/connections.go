@@ -477,7 +477,7 @@ func rename(ctx context.Context, args []string, streams IO, opts options) error 
 		return err
 	}
 	renderCommandProgress(streams, opts, []string{"rename", oldName, newName})
-	mutation, err := stageRenamedConnectionService(ctx, oldName, newName, store.Path(), opts)
+	mutation, err := stageRenamedConnectionService(ctx, before, newName, store.Path(), opts)
 	if err != nil {
 		return err
 	}
@@ -538,7 +538,7 @@ func renderRenameResult(streams IO, opts options, outcome string, connection cor
 	}
 	verb := localized(opts.Language, "renamed", "已重命名")
 	if opts.DryRun {
-		verb = localized(opts.Language, "would be renamed", "将重命名")
+		verb = localized(opts.Language, "Would rename to", "将重命名")
 	}
 	fmt.Fprintf(streams.Out, "%s %q\n", verb, connection.Metadata.Name)
 	fmt.Fprintf(streams.Out, "  %s  %s\n", localized(opts.Language, "Connection name", "Connection 名称"), connection.Metadata.Name)
@@ -745,12 +745,24 @@ func renderConnectionMutationWithConditions(streams IO, opts options, operation,
 			"manage": "已接管", "unmanage": "已停止管理", "resolve": "已处理",
 		}[operation]
 		if opts.DryRun {
-			verb = "将" + verb
+			verb = "将" + strings.TrimPrefix(verb, "已")
 		}
 	} else if opts.DryRun {
-		verb = "would be " + verb
+		verb = "Would " + map[string]string{
+			"add": "add", "set": "update", "remove": "remove", "rename": "rename",
+			"manage": "manage", "unmanage": "unmanage", "resolve": "resolve",
+		}[operation]
 	}
 	fmt.Fprintf(streams.Out, "%s %q\n", verb, connection.Metadata.Name)
+	if operation == "add" && !opts.DryRun {
+		if len(conditions) == 0 {
+			fmt.Fprintf(streams.Out, localized(opts.Language,
+				"For this session: tunlite start %[1]s\nWith autostart: tunlite enable %[1]s\n",
+				"临时后台运行：tunlite start %[1]s\n运行并开启自动启动：tunlite enable %[1]s\n"), connection.Metadata.Name)
+		} else {
+			fmt.Fprintf(streams.Out, localized(opts.Language, "Check before starting: tunlite doctor %s\n", "启动前请检查：tunlite doctor %s\n"), connection.Metadata.Name)
+		}
+	}
 	for _, item := range conditions {
 		fmt.Fprintf(streams.Err, "%s%s\n", localized(opts.Language, "warning: ", "警告："), localizedMutationCondition(item, opts.Language))
 	}

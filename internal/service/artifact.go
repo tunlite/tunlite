@@ -1,6 +1,7 @@
 package service
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -10,6 +11,7 @@ import (
 	"reflect"
 
 	"github.com/tunlite/tunlite/internal/plan"
+	"github.com/tunlite/tunlite/internal/strictjson"
 )
 
 const embeddedPlanPrefix = "Tunlite-ExecutionPlan: "
@@ -41,8 +43,15 @@ func decodeEmbeddedPlan(value string) (plan.ExecutionPlan, error) {
 	if err != nil {
 		return plan.ExecutionPlan{}, err
 	}
+	// Discovery must not claim a service whose embedded plan would lose
+	// behavior when reconstructed by this version.
+	if err := strictjson.ValidateKeys(raw); err != nil {
+		return plan.ExecutionPlan{}, err
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
 	var result plan.ExecutionPlan
-	if err := json.Unmarshal(raw, &result); err != nil {
+	if err := decoder.Decode(&result); err != nil {
 		return plan.ExecutionPlan{}, err
 	}
 	if err := plan.Validate(result); err != nil {

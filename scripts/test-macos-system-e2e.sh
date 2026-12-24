@@ -52,6 +52,18 @@ cleanup_bounded() {
   fi
 }
 
+# Returning from an EXIT trap would restore the main script's original status.
+finish_cleanup() {
+  trap - 0
+  if [ "$cleanup_status" -ne 0 ]; then
+    exit "$cleanup_status"
+  fi
+  if [ "$completed" -ne 1 ] || [ "$root_cleanup_failed" -ne 0 ] || [ "$cleanup_any_failed" -ne 0 ]; then
+    exit 1
+  fi
+  exit 0
+}
+
 cleanup_attempt() {
   if cleanup_bounded "$@"; then
     return 0
@@ -236,6 +248,18 @@ if [ "${TUNLITE_SYSTEM_E2E_SELFTEST:-}" = cleanup-bounded ]; then
     selftest_result="$?"
   fi
   [ "$selftest_result" -eq 7 ] || fail "cleanup_bounded returned $selftest_result, expected 7"
+  for matrix in "0 1 0 0 0" "0 1 1 0 1" "0 1 0 1 1" "0 0 0 0 1" "7 1 1 1 7" "130 0 0 0 130"; do
+    set -- $matrix
+    result=0
+    (
+      completed="$2"
+      root_cleanup_failed="$3"
+      cleanup_any_failed="$4"
+      trap 'cleanup_status="$?"; finish_cleanup' 0
+      exit "$1"
+    ) || result="$?"
+    [ "$result" -eq "$5" ] || fail "cleanup exit matrix $matrix returned $result"
+  done
   trace="$temporary/lifecycle.trace"
   tunlite="$temporary/fake-tunlite"
   name=selftest
@@ -751,8 +775,14 @@ PY
     say "cleanup complete after failure (exit $cleanup_status)"
   fi
   if [ "$retain_diagnostics" -eq 0 ]; then
-    /bin/rm -rf "$temporary"
+    if /bin/rm -rf "$temporary"; then
+      printf 'tunlite macos system e2e: PASS: real macOS LaunchDaemon lifecycle and cleanup on %s\n' "$(uname -m)"
+    else
+      cleanup_any_failed=1
+      printf 'tunlite macos system e2e: failed to remove %s\n' "$temporary" >&2
+    fi
   fi
+  finish_cleanup
 }
 trap cleanup 0
 trap 'exit 130' HUP INT TERM
@@ -802,7 +832,7 @@ wait_http() {
   wait_attempt=0
   printf 'tunlite macos system e2e: waiting for %s' "$wait_label" >&2
   while [ "$wait_attempt" -lt 150 ]; do
-    wait_body="$(curl -fsS --max-time 1 "http://127.0.0.1:$wait_port/" 2>/dev/null || true)"
+    wait_body="$(curl --noproxy '*' -fsS --max-time 1 "http://127.0.0.1:$wait_port/" 2>/dev/null || true)"
     if [ "$wait_body" = "$wait_marker" ]; then
       printf ' ready\n' >&2
       return 0
@@ -1269,4 +1299,4 @@ if any(item.get("metadata", {}).get("name") == name for item in document.get("it
 fi
 
 completed=1
-say "PASS: real macOS LaunchDaemon lifecycle on $(uname -m), including set/restart/disable/remove and -L traffic"
+say "lifecycle checks complete on $(uname -m), including set/restart/disable/remove and -L traffic"

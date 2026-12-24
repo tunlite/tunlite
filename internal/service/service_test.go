@@ -342,7 +342,23 @@ func TestLaunchdInspectTreatsUnexecedXPCProxyAsStarting(t *testing.T) {
 		case "print-disabled":
 			return []byte(`"dev.tunlite.connection.db" => true`), nil
 		case "print":
-			return []byte("state = xpcproxy\npid = 42\nexecs = 0\n"), nil
+			return []byte(`gui/501/dev.tunlite.connection.db = {
+	active count = 1
+	state = xpcproxy
+	arguments = {
+		/usr/bin/ssh
+	}
+	runs = 1
+	pid = 42
+	execs = 0
+	resource coalition = {
+		state = active
+	}
+	jetsam coalition = {
+		state = active
+	}
+}
+`), nil
 		default:
 			return nil, nil
 		}

@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,6 +13,7 @@ import (
 
 	"github.com/tunlite/tunlite/internal/filelock"
 	"github.com/tunlite/tunlite/internal/processlock"
+	"github.com/tunlite/tunlite/internal/strictjson"
 )
 
 type Store struct {
@@ -32,17 +32,27 @@ func (s *Store) Load(connection string) (Record, bool, error) {
 	if err != nil {
 		return Record{}, false, err
 	}
+	// Inspect the revision before applying the current schema. A newer record
+	// can contain fields this client does not know how to validate.
+	var header struct {
+		Revision *int `json:"recordRevision"`
+	}
+	if err := json.Unmarshal(raw, &header); err != nil {
+		return Record{}, false, fmt.Errorf("decode service state for %s: %w", connection, err)
+	}
+	if header.Revision == nil {
+		return Record{}, false, fmt.Errorf("service record revision missing for %s", connection)
+	}
+	if *header.Revision != CurrentRecordRevision {
+		return Record{}, false, unsupportedRevision(*header.Revision)
+	}
+	if err := strictjson.ValidateKeys(raw); err != nil {
+		return Record{}, false, fmt.Errorf("decode service state for %s: %w", connection, err)
+	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
 	var record Record
 	if err := decoder.Decode(&record); err != nil {
-		return Record{}, false, fmt.Errorf("decode service state for %s: %w", connection, err)
-	}
-	var extra any
-	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
-		if err == nil {
-			err = errors.New("more than one JSON value")
-		}
 		return Record{}, false, fmt.Errorf("decode service state for %s: %w", connection, err)
 	}
 	if err := validateRecord(record, connection); err != nil {
@@ -61,6 +71,11 @@ func (s *Store) Write(ctx context.Context, record Record) error {
 	if err := validateRecord(record, record.Connection); err != nil {
 		return err
 	}
+	// Callers hold the connection lock. Even a blind write (e.g. recovery)
+	// must not replace a record this client cannot safely interpret.
+	if _, _, err := s.Load(record.Connection); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(s.root, 0o700); err != nil {
 		return fmt.Errorf("create service state directory: %w", err)
 	}
@@ -73,6 +88,9 @@ func (s *Store) Write(ctx context.Context, record Record) error {
 }
 
 func (s *Store) Remove(connection string) error {
+	if _, exists, err := s.Load(connection); err != nil || !exists {
+		return err
+	}
 	err := os.Remove(s.path(connection))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -113,9 +131,11 @@ func sameNativeService(left, right Reference) bool {
 	if left.Adapter != right.Adapter {
 		return false
 	}
-	if left.UnitName != "" && right.UnitName != "" {
-		return left.UnitName == right.UnitName
+	if left.UnitName != "" && left.UnitName == right.UnitName {
+		return true
 	}
+	// A relabelled launchd plist can still be bound to the original
+	// Connection. Do not let another Connection claim the same file.
 	return left.ArtifactPath != "" && right.ArtifactPath != "" && filepath.Clean(left.ArtifactPath) == filepath.Clean(right.ArtifactPath)
 }
 
@@ -169,9 +189,13 @@ func (s *Store) runLockPath(connection string) string {
 	return filepath.Join(s.root, connection+".run.lock")
 }
 
+func unsupportedRevision(revision int) error {
+	return fmt.Errorf("unsupported service record revision %d (supported: %d); use a compatible Tunlite release", revision, CurrentRecordRevision)
+}
+
 func validateRecord(record Record, connection string) error {
 	if record.RecordRevision != CurrentRecordRevision {
-		return fmt.Errorf("unsupported service record revision %d", record.RecordRevision)
+		return unsupportedRevision(record.RecordRevision)
 	}
 	if record.Connection == "" || record.Connection != connection {
 		return errors.New("service state connection does not match its file")
@@ -181,6 +205,14 @@ func validateRecord(record Record, connection string) error {
 	}
 	if record.Scope != ScopeUser && record.Scope != ScopeSystem {
 		return fmt.Errorf("unsupported service scope %q", record.Scope)
+	}
+	if record.Adapter == "" {
+		return errors.New("service adapter is required")
+	}
+	// An empty stopped record can precede materialization. Once bound, a
+	// missing unit must not silently fall back to an inferred service name.
+	if record.UnitName == "" && (record.Mode != ModeStopped || record.ServiceKey != "" || record.ArtifactPath != "" || record.BaselineDigest != "") {
+		return errors.New("bound service state requires a unit name")
 	}
 	if record.Mode != ModeStopped && record.Mode != ModeBackground && record.Mode != ModePersistent {
 		return fmt.Errorf("unsupported service mode %q", record.Mode)

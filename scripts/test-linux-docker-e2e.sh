@@ -1,10 +1,10 @@
 #!/bin/sh
-# Build the Linux release and exercise it inside Ubuntu with real systemd,
+# Verify an existing or locally built release and exercise it inside Ubuntu with real systemd,
 # OpenSSH, traffic, reboot persistence, CLI removal, ownership, and drift.
 set -eu
 
-if [ "$#" -gt 1 ]; then
-    echo 'usage: scripts/test-linux-docker-e2e.sh [v1.0.0-preview.N|v1.0.0]' >&2
+if [ "$#" -gt 2 ]; then
+    echo 'usage: scripts/test-linux-docker-e2e.sh [v1.0.0-preview.N|v1.0.0] [release-directory]' >&2
     exit 2
 fi
 command -v docker >/dev/null 2>&1 || {
@@ -14,7 +14,21 @@ command -v docker >/dev/null 2>&1 || {
 
 version="${1:-v1.0.0-preview.1}"
 plain_version="${version#v}"
+if [ "$#" -eq 2 ] && [ ! -d "$2" ]; then
+    echo "tunlite linux e2e: release directory not found: $2" >&2
+    exit 1
+fi
 temporary="$(mktemp -d)"
+trap 'rm -rf "$temporary"' EXIT
+if [ "$#" -eq 2 ]; then
+    release_directory="$(CDPATH= cd -P -- "$2" && pwd)"
+else
+    release_directory="$temporary/dist"
+    scripts/package-release.sh "$version" "$release_directory"
+fi
+scripts/verify-release.sh "$version" "$release_directory"
+tar -xzf "$release_directory/tunlite_${plain_version}_linux_x64.tar.gz" -C "$temporary" tunlite
+
 container="tunlite-linux-e2e-$$"
 image="tunlite-linux-e2e:$plain_version"
 
@@ -32,7 +46,8 @@ cleanup() {
     fi
     rm -rf "$temporary"
 }
-trap cleanup EXIT HUP INT TERM
+trap cleanup EXIT
+trap 'exit 130' HUP INT TERM
 
 say() {
     printf 'tunlite linux e2e: %s\n' "$1"
@@ -64,10 +79,11 @@ wait_for_traffic() {
     mode="${2:-direct}"
     attempt=0
     while :; do
+        # Ignore ambient proxies. NO_PROXY must not silently bypass the SOCKS tunnel.
         if [ "$mode" = socks ]; then
-            output="$(docker exec "$container" curl -fsS --max-time 2 --socks5-hostname "127.0.0.1:$port" http://127.0.0.1:19080/ 2>/dev/null || true)"
+            output="$(docker exec "$container" curl -q -fsS --max-time 2 --noproxy '' --proxy "socks5h://127.0.0.1:$port" http://127.0.0.1:19080/ 2>/dev/null || true)"
         else
-            output="$(docker exec "$container" curl -fsS --max-time 2 "http://127.0.0.1:$port/" 2>/dev/null || true)"
+            output="$(docker exec "$container" curl -q -fsS --max-time 2 --noproxy '*' "http://127.0.0.1:$port/" 2>/dev/null || true)"
         fi
         if [ "$output" = 'tunlite-linux-systemd-e2e-ok' ]; then
             return 0
@@ -85,16 +101,12 @@ service_property() {
     run_user systemctl --user show tunlite-linux-real.service --property="$1" --value
 }
 
-say "building and verifying $version release archives"
-scripts/package-release.sh "$version" "$temporary/dist"
-scripts/verify-release.sh "$version" "$temporary/dist"
-tar -xzf "$temporary/dist/tunlite_${plain_version}_linux_x64.tar.gz" -C "$temporary" tunlite
-
 say "building the Ubuntu 24.04 systemd test image"
-docker build -f validation/docker/systemd/Dockerfile -t "$image" .
+docker build --platform linux/amd64 -f validation/docker/systemd/Dockerfile -t "$image" .
 
 say "booting an isolated systemd container"
 docker run \
+    --platform linux/amd64 \
     --detach \
     --privileged \
     --cgroupns=private \
@@ -148,6 +160,13 @@ test "$persistent_pid" = "$background_pid"
 test "$(run_user systemctl --user is-enabled tunlite-linux-real.service)" = enabled
 
 say "killing SSH and waiting for systemd to recover it with a new PID"
+case "$persistent_pid" in
+    ''|*[!0-9]*) echo 'tunlite linux e2e: invalid systemd MainPID' >&2; exit 1 ;;
+esac
+if ! [ "$persistent_pid" -gt 1 ]; then
+    echo 'tunlite linux e2e: refusing to kill MainPID <= 1' >&2
+    exit 1
+fi
 docker exec "$container" kill -KILL "$persistent_pid"
 attempt=0
 while :; do
